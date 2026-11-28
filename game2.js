@@ -1,0 +1,703 @@
+/* ============================================================
+   RIGA RP — part 2: combat, driving, economy, wars, missions
+   ============================================================ */
+'use strict';
+
+/* ================= combat ================= */
+function crime(stars, why) {
+  player.wanted = Math.min(5, player.wanted + stars);
+  lastCrime = elapsed;
+  if (why) addLog('Wanted level up! ' + why, '#ff6b6b');
+}
+function damagePlayer(dmg, why) {
+  if (player.dead) return;
+  lastDamage = elapsed;
+  if (player.ap > 0) {
+    const absorbed = Math.min(player.ap, dmg * 0.7);
+    player.ap -= absorbed; dmg -= absorbed;
+  }
+  player.hp -= dmg;
+  if (why) addLog(why, '#ff6b6b');
+  if (player.hp <= 0) diePlayer();
+}
+function diePlayer() {
+  player.dead = true;
+  const loss = Math.round(player.wallet * 0.1);
+  player.wallet -= loss;
+  addLog('You died. Hospital bill: ' + fmt$(loss), '#ff6b6b');
+  const st = stations.hospital[0];
+  if (player.car) {
+    player.car.driver = 'parked'; player.car.speed = 0; player.car = null;
+    $('btnCar').textContent = '🚗'; $('btnRun').textContent = 'RUN'; $('btnHorn').classList.add('hidden');
+  }
+  setTimeout(() => {
+    if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 80; }
+    else { player.x = 1900; player.y = 1330; }
+    player.hp = player.maxHp; player.ap = 0; player.wanted = 0; player.dead = false;
+    if (war) failWar(war.mode === 'gangAttack' ? '' : 'You died — attack failed.');
+  }, 1800);
+}
+function arrestPlayer() {
+  const fine = Math.min(player.wallet, 300 + 250 * player.wanted);
+  player.wallet -= fine;
+  arrests++;
+  addLog('ARRESTED! Fine: ' + fmt$(fine), '#ff6b6b');
+  toast('🚔 BUSTED! Fine ' + fmt$(fine));
+  beep(200, 0.5, 'sawtooth', 0.08, -100);
+  const st = stations.police[0];
+  if (player.car) {
+    player.car.driver = 'parked'; player.car.speed = 0; player.car = null;
+    $('btnCar').textContent = '🚗'; $('btnRun').textContent = 'RUN'; $('btnHorn').classList.add('hidden');
+  }
+  if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 70; }
+  player.wanted = 0; player.hp = player.maxHp;
+  if (war && war.mode === 'playerAttack') failWar('Arrested — attack failed.');
+}
+
+function doAttack() {
+  if (player.attackCd > 0 || player.dead || state !== 'play') return;
+  if (player.car) return;
+  player.attackCd = 0.34;
+  let best = null, bd = 52;
+  for (const p of peds) { const d = dist(p.x, p.y, player.x, player.y); if (d < bd) { bd = d; best = { kind: 'ped', e: p }; } }
+  for (const c of cops) { const d = dist(c.x, c.y, player.x, player.y); if (d < bd + 8) { bd = d; best = { kind: 'cop', e: c }; } }
+  for (const g of gangsters) { const d = dist(g.x, g.y, player.x, player.y); if (d < bd + 8) { bd = d; best = { kind: 'gang', e: g }; } }
+  if (best && bd < 50) {
+    const dmg = 12 + player.str * 2.5;
+    sfx.punch();
+    if (best.kind === 'ped') {
+      best.e.hp -= dmg;
+      scarePeds(player.x, player.y, 150);
+      if (best.e.hp <= 0) { killPed(best.e); crime(1, 'Assault witnessed!'); }
+    } else if (best.kind === 'cop') {
+      best.e.hp = (best.e.hp === undefined ? 80 : best.e.hp) - dmg;
+      crime(2, 'Assaulting a police officer!');
+    } else {
+      best.e.hp -= dmg;
+      if (best.e.hp <= 0) removeGangster(best.e);
+    }
+  } else {
+    sfx.shot();
+    scarePeds(player.x, player.y, 260);
+    const a = player.angle;
+    bullets.push({ x: player.x + Math.cos(a) * 14, y: player.y + Math.sin(a) * 14, vx: Math.cos(a) * 640, vy: Math.sin(a) * 640, life: 0.62, owner: 'player', dmg: 30 });
+  }
+}
+function killPed(p) {
+  const i = peds.indexOf(p);
+  if (i >= 0) peds.splice(i, 1);
+  kills++;
+  addXp(5);
+  setTimeout(() => { if (peds.length < 70 && state === 'play') spawnPed(); }, 8000);
+}
+function removeGangster(g) {
+  const i = gangsters.indexOf(g);
+  if (i >= 0) gangsters.splice(i, 1);
+  addXp(15);
+  if (war && gangsters.length === 0) resolveWar(true);
+}
+
+function updateBullets(dt) {
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.life -= dt;
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    let dead = b.life <= 0 || pointInBuilding(nx, ny) || nx < 0 || ny < 0 || nx > W || ny > H;
+    if (!dead) {
+      if (b.owner === 'player') {
+        for (const p of peds) {
+          if (dist(p.x, p.y, nx, ny) < 12) {
+            p.hp -= b.dmg; dead = true;
+            if (p.hp <= 0) { killPed(p); crime(1, 'Murder witnessed!'); }
+            break;
+          }
+        }
+        if (!dead) for (const g of gangsters) {
+          if (dist(g.x, g.y, nx, ny) < 13) { g.hp -= b.dmg; dead = true; if (g.hp <= 0) removeGangster(g); break; }
+        }
+      } else if (!player.dead && dist(player.x, player.y, nx, ny) < 13) {
+        damagePlayer(b.dmg, b.owner === 'gang' ? 'Shot by a gangster!' : 'Shot by police!');
+        dead = true;
+      }
+    }
+    if (dead) bullets.splice(i, 1);
+    else { b.x = nx; b.y = ny; }
+  }
+}
+
+/* ================= enter/exit + driving ================= */
+function tryEnterExit() {
+  if (state !== 'play' || player.dead || menuOpen) return;
+  if (player.car) {
+    const v = player.car;
+    const ex = v.x - Math.sin(v.angle) * (v.w / 2 + 16), ey = v.y + Math.cos(v.angle) * (v.w / 2 + 16);
+    if (!pointInBuilding(ex, ey) && !riverBlocked(ex, ey)) { player.x = ex; player.y = ey; }
+    else { player.x = v.x; player.y = v.y - v.l / 2 - 20; }
+    v.driver = 'parked'; v.speed = 0; player.car = null;
+    $('btnCar').textContent = '🚗'; $('btnHorn').classList.add('hidden'); $('btnRun').textContent = 'RUN';
+    return;
+  }
+  let best = null, bd = 1e9;
+  for (const v of vehicles) {
+    const d = dist(player.x, player.y, v.x, v.y) - v.l / 2;
+    if (d < 34 && d < bd) { bd = d; best = v; }
+  }
+  if (best) {
+    if (best.driver === 'ai') {
+      peds.push({ x: best.x, y: best.y + 30, tx: best.x, ty: best.y + 30, speed: 50, hp: 40, fleeT: 4, angle: angTo(best.x, best.y, player.x, player.y), skin: '#e0ac69', cloth: '#555', injured: false, fare: false });
+      crime(1, 'Carjacking!');
+    } else if (best.driver === 'cop') {
+      const i = cops.indexOf(best);
+      if (i >= 0) cops.splice(i, 1);
+      crime(2, 'Stealing a police car!');
+    }
+    best.driver = 'player';
+    best.speed = 0;
+    player.car = best;
+    $('btnCar').textContent = '🚪'; $('btnHorn').classList.remove('hidden'); $('btnRun').textContent = 'BRK';
+    addLog('Entered ' + best.type.toUpperCase(), '#7ef9ff');
+  }
+}
+function honk() {
+  if (!player.car) return;
+  sfx.honk();
+  scarePeds(player.x, player.y, 140);
+}
+
+function updatePlayer(dt) {
+  if (player.dead) return;
+  player.attackCd = Math.max(0, player.attackCd - dt);
+  player.sprayCd = Math.max(0, player.sprayCd - dt);
+  const iz = getMoveInput();
+
+  if (player.car) {
+    const v = player.car;
+    const t = VTYPES[v.type];
+    let throttle = 0;
+    if (keys.KeyW || keys.ArrowUp) throttle = 1;
+    else if (keys.KeyS || keys.ArrowDown) throttle = -1;
+    else if (iz.active && Math.abs(iz.y) > 0.2) throttle = clamp(-iz.y * 1.5, -1, 1);
+    let steer = 0;
+    if (keys.KeyA || keys.ArrowLeft) steer -= 1;
+    if (keys.KeyD || keys.ArrowRight) steer += 1;
+    if (iz.active && Math.abs(iz.x) > 0.15) steer += iz.x;
+    steer = clamp(steer, -1, 1);
+    const braking = keys.Space || touchState.run;
+    const acc = t.acc * (0.8 + player.drv * 0.05);
+    if (braking) v.speed *= Math.pow(0.02, dt);
+    else if (throttle > 0) v.speed += acc * dt * throttle;
+    else if (throttle < 0) v.speed += (v.speed > 0 ? -acc * 2.2 : acc * 0.7) * dt * (-throttle);
+    v.speed *= Math.pow(0.5, dt);
+    const maxSp = t.ms * (0.75 + player.drv * 0.05);
+    v.speed = clamp(v.speed, -maxSp * 0.4, maxSp);
+    const grip = clamp(Math.abs(v.speed) / 90, 0, 1);
+    v.angle += steer * (2.4 - player.drv * 0.06) * dt * grip * (v.speed < 0 ? -1 : 1) * (braking ? 1.6 : 1);
+    const nx = v.x + Math.cos(v.angle) * v.speed * dt;
+    const ny = v.y + Math.sin(v.angle) * v.speed * dt;
+    const ca = Math.cos(v.angle), sa = Math.sin(v.angle);
+    const corners = [
+      [nx + ca * v.l / 2, ny + sa * v.l / 2],
+      [nx - ca * v.l / 2, ny - sa * v.l / 2],
+      [nx - sa * v.w / 2, ny + ca * v.w / 2],
+      [nx + sa * v.w / 2, ny - ca * v.w / 2],
+    ];
+    let blocked = false;
+    for (const c of corners) { if (pointInBuilding(c[0], c[1]) || riverBlocked(c[0], c[1])) { blocked = true; break; } }
+    if (blocked) {
+      if (Math.abs(v.speed) > 140) damagePlayer(Math.abs(v.speed) * 0.04, 'Crash!');
+      v.speed *= -0.25;
+      sfx.hit();
+    } else { v.x = nx; v.y = ny; }
+    v.x = clamp(v.x, 20, W - 20); v.y = clamp(v.y, 20, H - 20);
+    player.x = v.x; player.y = v.y; player.angle = v.angle;
+
+    if (t.fire && attackHeld) trySprayWater();
+    if (Math.abs(v.speed) > 60) {
+      for (let i = peds.length - 1; i >= 0; i--) {
+        const p = peds[i];
+        if (dist(p.x, p.y, v.x, v.y) < v.l / 2 + 8) {
+          killPed(p); crime(1, 'Hit and run!');
+          v.speed *= 0.85;
+        }
+      }
+    }
+  } else {
+    let ix = iz.x, iy = iz.y;
+    if (keys.KeyW || keys.ArrowUp) iy -= 1;
+    if (keys.KeyS || keys.ArrowDown) iy += 1;
+    if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+    if (keys.KeyD || keys.ArrowRight) ix += 1;
+    const mag = Math.hypot(ix, iy);
+    if (mag > 0.15) {
+      ix /= mag; iy /= mag;
+      const sprint = keys.ShiftLeft || keys.ShiftRight || touchState.run;
+      const inWater = inRiver(player.x, player.y);
+      const spd = (105 + player.spd * 8) * (sprint ? 1.65 : 1) * (inWater ? 0.35 : 1);
+      const nx = player.x + ix * spd * dt, ny = player.y + iy * spd * dt;
+      if (inWater || (!circleHitsBuilding(nx, player.y, 9) && !riverBlocked(nx, player.y))) player.x = nx;
+      if (inWater || (!circleHitsBuilding(player.x, ny, 9) && !riverBlocked(player.x, ny))) player.y = ny;
+      player.x = clamp(player.x, 16, W - 16); player.y = clamp(player.y, 16, H - 16);
+      player.angle = Math.atan2(iy, ix);
+      player.anim += dt * (sprint ? 12 : 7);
+    }
+  }
+
+  if (attackHeld && !player.car) doAttack();
+
+  if (player.wanted > 0 && elapsed - lastCrime > 55) {
+    player.wanted--;
+    lastCrime = elapsed;
+    if (player.wanted === 0) addLog('You lost the cops. Wanted level clear.', '#2ecc71');
+  }
+  if (player.hp < player.maxHp && elapsed - lastDamage > 12 && !player.dead) {
+    player.hp = Math.min(player.maxHp, player.hp + 1.5 * dt);
+  }
+}
+
+function getMoveInput() {
+  if (joyState.active) return { x: joyState.dx, y: joyState.dy, active: true };
+  return { x: 0, y: 0, active: false };
+}
+
+function trySprayWater() {
+  const f = fires.find(f => dist(player.x, player.y, f.x, f.y) < 150);
+  if (!f) return;
+  player.sprayCd = 0.08;
+  const v = player.car;
+  const a = v.angle;
+  const wx = v.x + Math.cos(a) * (v.l / 2 + 26), wy = v.y + Math.sin(a) * (v.l / 2 + 26);
+  for (let i = 0; i < 3; i++) {
+    particles.push({ x: wx, y: wy, vx: Math.cos(a) * rand(180, 300) + rand(-40, 40), vy: Math.sin(a) * rand(180, 300) + rand(-40, 40), life: rand(0.3, 0.6), color: '#9ad0ff', r: rand(2, 4), kind: 'water' });
+  }
+  f.hp -= 48 * 0.08;
+  f.byPlayer = true;
+  if (f.hp <= 0) extinguishFire(f);
+}
+
+/* ================= fires ================= */
+function spawnFire() {
+  const cand = buildings.filter(b => !b.biz && b.w > 70 && b.h > 50);
+  const b = pick(cand);
+  if (!b) return;
+  const f = { x: b.x + b.w / 2, y: b.y + b.h + 6, hp: 100, max: 100, byPlayer: false, t: 0 };
+  fires.push(f);
+  addLog('🔥 FIRE REPORTED in the city! Fire truck dispatched.', '#ff7f50');
+  const st = stations.fire[0];
+  if (st) makeVehicle('firetruck', st.spawn.x, st.spawn.y, 0, 'fire').target = f;
+}
+function extinguishFire(f) {
+  const i = fires.indexOf(f);
+  if (i < 0) return;
+  fires.splice(i, 1);
+  for (let k = 0; k < 10; k++) {
+    particles.push({ x: f.x + rand(-16, 16), y: f.y + rand(-10, 10), vx: rand(-20, 20), vy: rand(-60, -20), life: rand(0.5, 1.2), color: '#777', r: rand(3, 7), kind: 'smoke' });
+  }
+  if (f.byPlayer) {
+    player.wallet += 250;
+    firesOut++;
+    addXp(40);
+    sfx.cash();
+    floater(player.x, player.y - 20, '+$250 Fire Extinguished', '#ff7f50');
+    addLog('🔥 Fire extinguished! +$250', '#ff7f50');
+  } else {
+    addLog('Firefighters put out the fire.', '#8892a6');
+  }
+}
+function updateFires(dt) {
+  fireTimer -= dt;
+  if (fireTimer <= 0) {
+    fireTimer = rand(70, 130);
+    if (fires.length < 2) spawnFire();
+  }
+  for (const f of fires.slice()) {
+    f.t += dt;
+    if (Math.random() < dt * 8) {
+      particles.push({ x: f.x + rand(-14, 14), y: f.y + rand(-8, 8), vx: rand(-15, 15), vy: rand(-70, -30), life: rand(0.4, 0.9), color: pick(['#ff6b35', '#f7b733', '#e84118']), r: rand(3, 6), kind: 'fire' });
+    }
+    const truck = vehicles.find(v => v.driver === 'fire' && v.target === f && dist(v.x, v.y, f.x, f.y) < 120);
+    if (truck) {
+      f.hp -= 22 * dt;
+      if (Math.random() < dt * 6) {
+        particles.push({ x: truck.x + rand(-10, 10), y: truck.y - 20, vx: rand(-30, 30), vy: rand(-120, -60), life: 0.5, color: '#9ad0ff', r: rand(2, 4), kind: 'water' });
+      }
+      if (f.hp <= 0) extinguishFire(f);
+    }
+  }
+  for (let i = vehicles.length - 1; i >= 0; i--) {
+    const v = vehicles[i];
+    if (v.driver !== 'fire' || !v.target) continue;
+    if (!fires.includes(v.target)) { vehicles.splice(i, 1); continue; }
+    const d = steerFree(v, v.target.x, v.target.y, dt, 220, 80);
+    if (d < 85) v.speed = 0;
+  }
+}
+
+/* ================= ambulance auto-heal ================= */
+function updateAmbulance(dt) {
+  if (!amb && player.hp < 35 && !player.dead && elapsed - lastDamage > 6 && !player.car && stations.hospital.length) {
+    const st = stations.hospital[0];
+    const v = makeVehicle('ambulance', st.spawn.x, st.spawn.y, 0, 'medic');
+    amb = { car: v, phase: 'go', t: 0 };
+    addLog('🚑 Ambulance is on the way to you!', '#7ef9ff');
+  }
+  if (!amb) return;
+  const v = amb.car;
+  if (!vehicles.includes(v)) { amb = null; return; }
+  if (player.dead || (player.hp > 70 && amb.phase === 'go')) {
+    vehicles.splice(vehicles.indexOf(v), 1);
+    amb = null;
+    return;
+  }
+  if (amb.phase === 'go') {
+    const d = steerFree(v, player.x, player.y, dt, 260, 40);
+    if (d < 55) { amb.phase = 'heal'; amb.t = 0; }
+  } else {
+    v.speed = 0;
+    amb.t += dt;
+    player.hp = Math.min(player.maxHp, player.hp + 22 * dt);
+    if (Math.random() < dt * 3) {
+      particles.push({ x: player.x + rand(-10, 10), y: player.y + rand(-14, 4), vx: 0, vy: -30, life: 0.6, color: '#2ecc71', r: 2.5, kind: 'heal' });
+    }
+    if (player.hp >= player.maxHp || amb.t > 6) {
+      toast('🚑 Healed by paramedics!');
+      vehicles.splice(vehicles.indexOf(v), 1);
+      amb = null;
+    }
+  }
+}
+
+/* ================= businesses: capture / rob / income / war ================= */
+function nearbyBiz(r = 95) {
+  let best = null, bd = r;
+  for (const b of bizs) {
+    const d = dist(player.x, player.y, b.x, b.y);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+function playerOwnedBizs() { return bizs.filter(b => b.owner === 'player'); }
+function playerIncomePerMin() {
+  let sum = 0;
+  for (const b of bizs) if (b.owner === 'player' && !b.stopped) sum += b.income;
+  return Math.round(sum * (player.job === 'biz' ? 1.25 : 1));
+}
+function incomeTick() {
+  const mul = player.job === 'biz' ? 1.25 : 1;
+  for (const b of bizs) {
+    if (b.owner === null || b.stopped) continue;
+    if (b.owner === 'player') {
+      const amt = Math.round(b.income * mul);
+      player.wallet += amt;
+      floater(b.x, b.y - 34, '+$' + amt + ' Business Income', '#f1c40f');
+      sfx.cash();
+    }
+    b.stored = Math.min(BIZ_STORE_CAP[b.type], b.stored + b.income * 0.6);
+  }
+}
+function captureAction() {
+  if (state !== 'play' || player.dead || menuOpen) return;
+  const b = nearbyBiz();
+  if (!b) { toast('Stand near a shop or bank to capture it'); return; }
+  if (war && war.biz === b) { toast('Battle already in progress here!'); return; }
+  if (b.owner === 'player') { openBizMenu(b); return; }
+  if (b.owner === null) {
+    if (player.wallet < b.price) { toast('Not enough money! Need ' + fmt$(b.price)); return; }
+    player.wallet -= b.price;
+    b.owner = 'player'; b.stopped = false; b.robUntil = 0;
+    addXp(80);
+    sfx.cash();
+    addLog('🏢 You captured ' + b.name + ' for ' + fmt$(b.price) + '!', '#2ecc71');
+    toast('🏢 ' + b.name + ' is yours! Income +$' + b.income + '/min');
+    floater(b.x, b.y - 34, 'CAPTURED!', '#2ecc71');
+  } else {
+    const cost = Math.round(b.price * 0.5);
+    if (war) { toast('A battle is already happening elsewhere!'); return; }
+    if (player.wallet < cost) { toast('Not enough money to attack! Need ' + fmt$(cost)); return; }
+    player.wallet -= cost;
+    startWar(b, b.owner, 'playerAttack');
+  }
+}
+function robAction() {
+  if (state !== 'play' || player.dead || menuOpen) return;
+  const b = nearbyBiz();
+  if (!b) { toast('Stand near a shop or bank to rob it'); return; }
+  if (b.robUntil > elapsed) {
+    const left = Math.ceil((b.robUntil - elapsed) / 60);
+    toast('🚫 Robbed recently. Cooldown: ' + left + ' min (1 robbery per cycle).');
+    return;
+  }
+  if (b.stored < 20) { toast('Nothing valuable inside — the till is empty.'); return; }
+  let take = Math.round(b.stored);
+  if (player.job === 'gangster') take = Math.round(take * 1.5);
+  player.wallet += take;
+  b.stored = 0;
+  b.stopped = true;
+  b.robUntil = elapsed + 600;
+  robbed++;
+  addXp(30);
+  sfx.cash();
+  crime(2, 'Robbery in progress!');
+  addLog('💰 You robbed ' + b.name + ' for ' + fmt$(take) + '!', '#f1c40f');
+  toast('💰 You robbed everything! No more % income from this business until you recapture it.');
+  floater(b.x, b.y - 34, 'ROBBED +$' + take, '#f1c40f');
+}
+
+function startWar(b, gangId, mode) {
+  war = { biz: b, gang: gangId, mode, t: mode === 'gangAttack' ? 90 : 120 };
+  const n = mode === 'gangAttack' ? 3 + Math.min(3, level()) : 4;
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU);
+    gangsters.push({
+      x: b.x + Math.cos(a) * rand(30, 70), y: b.y + Math.sin(a) * rand(30, 70),
+      hp: 80 + level() * 6, angle: 0, shootT: rand(0.5, 1.5),
+      home: { x: b.x, y: b.y }, color: GANGS[gangId].color,
+    });
+  }
+  if (mode === 'gangAttack') {
+    showBanner('⚠ YOUR BUSINESS UNDER ATTACK! ⚠<br>' + GANGS[gangId].name + ' is attacking ' + b.name + '. Get there and defend it!');
+    addLog('⚠ ' + GANGS[gangId].name + ' attacks ' + b.name + '! Defend it!', '#ff6b6b');
+    beep(300, 0.4, 'sawtooth', 0.08, 200);
+  } else {
+    showBanner('⚔ YOU ARE ATTACKING ' + b.name + ' ⚔<br>Defeat all ' + GANGS[gangId].name + ' guards to take it!');
+    addLog('⚔ Attacking ' + b.name + ' owned by ' + GANGS[gangId].name, '#ffd32a');
+  }
+}
+function failWar(msg) {
+  if (!war) return;
+  const b = war.biz;
+  if (war.mode === 'gangAttack') {
+    b.owner = war.gang; b.stopped = false;
+    addLog('💀 ' + GANGS[war.gang].name + ' took ' + b.name + '!', '#ff6b6b');
+    toast('💀 You LOST ' + b.name + ' to ' + GANGS[war.gang].name + '!');
+  } else {
+    addLog('💀 Attack on ' + b.name + ' failed.', '#ff6b6b');
+    toast('💀 ' + (msg || 'Attack failed.'));
+  }
+  hideBanner();
+  gangsters.length = 0;
+  war = null;
+}
+function resolveWar(playerWon) {
+  if (!war) return;
+  const b = war.biz;
+  if (war.mode === 'gangAttack') {
+    if (playerWon) {
+      const reward = 300 + level() * 60;
+      player.wallet += reward;
+      addXp(100);
+      sfx.cash();
+      addLog('🛡 Defended ' + b.name + '! Reward +' + fmt$(reward), '#2ecc71');
+      toast('🛡 Business defended! +' + fmt$(reward));
+      floater(b.x, b.y - 34, 'DEFENDED +$' + reward, '#2ecc71');
+    } else {
+      failWar();
+      return;
+    }
+  } else if (playerWon) {
+    b.owner = 'player'; b.stopped = false;
+    addXp(120);
+    sfx.cash();
+    addLog('⚔ You took ' + b.name + ' from ' + GANGS[war.gang].name + '!', '#2ecc71');
+    toast('⚔ ' + b.name + ' captured! Income +$' + b.income + '/min');
+  }
+  hideBanner();
+  war = null;
+}
+function updateWar(dt) {
+  if (!war) return;
+  war.t -= dt;
+  const b = war.biz;
+  if (war.t <= 0) {
+    if (war.mode === 'gangAttack') failWar();
+    else failWar('Too slow — the gang called reinforcements.');
+    return;
+  }
+  if (war.mode === 'gangAttack') {
+    ui.bannerText.innerHTML = '⚠ <b>' + b.name + '</b> UNDER ATTACK by ' + GANGS[war.gang].name + ' — ' + Math.ceil(war.t) + 's — go defend it!';
+  } else {
+    ui.bannerText.innerHTML = '⚔ Attacking <b>' + b.name + '</b> — defeat all ' + gangsters.length + ' guards! ' + Math.ceil(war.t) + 's';
+  }
+}
+function showBanner(text) {
+  ui.bannerText.innerHTML = text;
+  ui.banner.classList.remove('hidden');
+}
+function hideBanner() { ui.banner.classList.add('hidden'); }
+
+function updateGangs(dt) {
+  gangTimer -= dt;
+  if (gangTimer > 0) return;
+  gangTimer = rand(110, 190);
+  if (war) return;
+  const playerBiz = playerOwnedBizs();
+  if (playerBiz.length && Math.random() < 0.7) {
+    startWar(pick(playerBiz), randi(0, GANGS.length - 1), 'gangAttack');
+    return;
+  }
+  const free = bizs.filter(b => b.owner === null);
+  const gangOwned = bizs.filter(b => typeof b.owner === 'number');
+  if (free.length && Math.random() < 0.5) {
+    const b = pick(free);
+    b.owner = randi(0, GANGS.length - 1); b.stopped = false;
+    addLog(GANGS[b.owner].name + ' captured ' + b.name + '.', '#9b59b6');
+  } else if (gangOwned.length >= 2) {
+    const b = pick(gangOwned);
+    let g2 = randi(0, GANGS.length - 1);
+    if (g2 === b.owner) g2 = (g2 + 1) % GANGS.length;
+    addLog(GANGS[g2].name + ' took ' + b.name + ' from ' + GANGS[b.owner].name + '.', '#9b59b6');
+    b.owner = g2;
+  }
+}
+
+/* ================= missions (taxi / medic) ================= */
+function updateMissions(dt) {
+  if (player.job === 'taxi' && player.car && player.car.type === 'taxi') {
+    if (!taxiMission) {
+      let best = null, bd = 900;
+      for (const p of peds) {
+        if (p.fare || p.injured) continue;
+        const d = dist(p.x, p.y, player.x, player.y);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (best) {
+        best.fare = true;
+        taxiMission = { phase: 'pickup', fare: best };
+        addLog('🚕 Passenger waiting (yellow marker). Pick them up!', '#f1c40f');
+      }
+    } else if (taxiMission.phase === 'pickup') {
+      const f = taxiMission.fare;
+      if (!peds.includes(f)) { taxiMission = null; return; }
+      if (dist(f.x, f.y, player.x, player.y) < 48 && Math.abs(player.car.speed) < 15) {
+        taxiMission.phase = 'drop';
+        taxiMission.dest = sidewalkPoint(rand(500, W - 500), rand(300, H - 300), 1e9) || { x: 1000, y: 1000 };
+        peds.splice(peds.indexOf(f), 1);
+        addLog('🚕 Passenger aboard. Drive to the destination marker!', '#f1c40f');
+      }
+    } else if (dist(player.x, player.y, taxiMission.dest.x, taxiMission.dest.y) < 60 && Math.abs(player.car.speed) < 15) {
+      const pay = Math.round(dist(player.x, player.y, taxiMission.dest.x, taxiMission.dest.y) * 0.12 + 60);
+      player.wallet += pay;
+      addXp(50);
+      sfx.cash();
+      floater(player.x, player.y - 24, '+$' + pay + ' Taxi Fare', '#f1c40f');
+      addLog('🚕 Ride complete! +' + fmt$(pay), '#f1c40f');
+      taxiMission = null;
+    }
+  } else if (taxiMission) {
+    if (taxiMission.fare) taxiMission.fare.fare = false;
+    taxiMission = null;
+  }
+
+  if (player.job === 'medic') {
+    if (medicMissions.length < 2 && Math.random() < dt * 0.05) {
+      const t = sidewalkPoint(clamp(player.x + rand(-900, 900), 100, W - 100), clamp(player.y + rand(-900, 900), 100, H - 100), 1200);
+      if (t) {
+        const p = { x: t.x, y: t.y, tx: t.x, ty: t.y, speed: 0, hp: 30, fleeT: 0, angle: 0, skin: '#e0ac69', cloth: '#888', injured: true, fare: false };
+        peds.push(p);
+        medicMissions.push({ ped: p });
+        addLog('🚑 Injured person needs help (red cross marker)!', '#ff6b6b');
+      }
+    }
+    if (player.car && player.car.type === 'ambulance') {
+      for (let i = medicMissions.length - 1; i >= 0; i--) {
+        const m = medicMissions[i];
+        if (!peds.includes(m.ped)) { medicMissions.splice(i, 1); continue; }
+        if (dist(player.x, player.y, m.ped.x, m.ped.y) < 60 && Math.abs(player.car.speed) < 15) {
+          player.wallet += 120;
+          addXp(45);
+          sfx.cash();
+          floater(m.ped.x, m.ped.y - 20, '+$120 Patient Saved', '#2ecc71');
+          addLog('🚑 Patient saved! +$120', '#2ecc71');
+          peds.splice(peds.indexOf(m.ped), 1);
+          medicMissions.splice(i, 1);
+        }
+      }
+    }
+  } else if (medicMissions.length) {
+    for (const m of medicMissions) {
+      const i = peds.indexOf(m.ped);
+      if (i >= 0) peds.splice(i, 1);
+    }
+    medicMissions.length = 0;
+  }
+}
+
+/* ================= police management ================= */
+function spawnCop() {
+  if (!stations.police.length) return;
+  const st = pick(stations.police);
+  const v = makeVehicle('police', st.spawn.x, st.spawn.y, 0, 'cop');
+  v.hp = 80;
+  v.mode = 'traffic';
+  v.seg = segAtPoint(st.spawn.x, st.spawn.y);
+  if (v.seg) {
+    v.axis = v.seg.o; v.sign = Math.random() < 0.5 ? 1 : -1;
+    v.lane = aiLaneFor(v.seg, v.sign);
+    if (v.seg.o === 'v') v.x = v.lane; else v.y = v.lane;
+  } else {
+    v.mode = 'patrol';
+  }
+  cops.push(v);
+}
+function updatePolice(dt) {
+  const want = player.wanted >= 3 ? 5 : player.wanted >= 1 ? 4 : 3;
+  if (cops.length < want && Math.random() < dt * 0.5) spawnCop();
+  else if (cops.length > want && Math.random() < dt * 0.05) {
+    const c = cops.find(c => c.mode !== 'chase');
+    if (c) { cops.splice(cops.indexOf(c), 1); vehicles.splice(vehicles.indexOf(c), 1); }
+  }
+  for (let i = cops.length - 1; i >= 0; i--) {
+    const c = cops[i];
+    if (!vehicles.includes(c)) { cops.splice(i, 1); continue; }
+    if (c.hp <= 0) {
+      cops.splice(i, 1); vehicles.splice(vehicles.indexOf(c), 1);
+      addXp(25); crime(1, 'Officer down!');
+      continue;
+    }
+    updateCop(c, dt);
+  }
+}
+
+/* ================= main update ================= */
+function update(dt) {
+  elapsed += dt;
+  gameTime = (gameTime + dt * 60) % 1440;
+  incomeTimer += dt;
+  if (incomeTimer >= 60) { incomeTimer -= 60; incomeTick(); }
+
+  updatePlayer(dt);
+
+  for (const v of vehicles) {
+    if (v.driver === 'ai') updateTrafficCar(v, dt);
+  }
+  for (const p of peds) updatePed(p, dt);
+  updatePolice(dt);
+  for (const g of gangsters.slice()) updateGangster(g, dt);
+  updateBullets(dt);
+  updateFires(dt);
+  updateAmbulance(dt);
+  updateWar(dt);
+  updateGangs(dt);
+  updateMissions(dt);
+
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i];
+    f.life -= dt; f.y += f.vy * dt;
+    if (f.life <= 0) floaters.splice(i, 1);
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt;
+    if (p.kind === 'fire') p.vy -= 40 * dt;
+    if (p.kind === 'water') p.vy += 250 * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (vehicles.filter(v => v.driver === 'ai').length < 22 && Math.random() < 0.3) spawnTraffic();
+
+  const tx = player.car ? player.car.x : player.x, ty = player.car ? player.car.y : player.y;
+  cam.x = lerp(cam.x, tx, Math.min(1, 6 * dt));
+  cam.y = lerp(cam.y, ty, Math.min(1, 6 * dt));
+
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.classList.add('hidden'); }
+}

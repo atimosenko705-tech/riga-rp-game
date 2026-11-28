@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>RIGA RP — City Life</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- ===== HUD ===== -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="pill lvl">LV <span id="hudLevel">1</span></div>
+    <div class="pill money">$<span id="hudWallet">0</span></div>
+    <div class="pill bank">🏦 $<span id="hudBank">0</span></div>
+    <div class="pill income">+$<span id="hudIncome">0</span>/min</div>
+    <div class="pill biz">🏢 <span id="hudBiz">0</span></div>
+    <div class="pill stars" id="hudStars">☆☆☆☆☆</div>
+    <div class="pill clock" id="hudClock">08:00</div>
+    <div class="pill job" id="hudJob">Unemployed</div>
+    <button id="btnPause" class="iconbtn" title="Pause">❚❚</button>
+  </div>
+  <div id="bars">
+    <div class="bar hp"><i id="barHp"></i></div>
+    <div class="bar ap"><i id="barAp"></i></div>
+  </div>
+  <canvas id="minimap" width="200" height="152"></canvas>
+</div>
+
+<div id="log"></div>
+<div id="banner" class="hidden"><span id="bannerText"></span></div>
+<div id="toast" class="hidden"></div>
+
+<!-- ===== Touch controls ===== -->
+<div id="touch" class="hidden">
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="btns">
+    <button class="tbtn small" id="btnHorn">📢</button>
+    <button class="tbtn" id="btnRun">RUN</button>
+    <button class="tbtn" id="btnCar">🚗</button>
+    <button class="tbtn" id="btnAtk">👊</button>
+    <button class="tbtn" id="btnCap">CAP</button>
+    <button class="tbtn" id="btnRob">ROB</button>
+  </div>
+</div>
+
+<!-- ===== Panels ===== -->
+<div id="overlay" class="hidden">
+
+  <div class="panel" id="authPanel">
+    <h1 class="logo">RIGA <span>RP</span><small>CITY LIFE</small></h1>
+    <div class="tabs">
+      <button id="tabLogin" class="tab active">LOGIN</button>
+      <button id="tabReg" class="tab">REGISTER</button>
+    </div>
+    <label>NICKNAME
+      <input id="inNick" type="text" maxlength="16" autocomplete="off" placeholder="Your nickname">
+    </label>
+    <label>PASSWORD
+      <input id="inPass" type="password" maxlength="32" placeholder="Password">
+    </label>
+    <div id="authError" class="error hidden"></div>
+    <button id="btnAuth" class="big">PLAY</button>
+    <button id="btnGuest" class="ghost">▶ Play as guest (no save)</button>
+  </div>
+
+  <div class="panel wide hidden" id="charPanel">
+    <h2>CHOOSE YOUR CHARACTER</h2>
+    <div id="charGrid"></div>
+    <div id="charInfo"></div>
+    <button id="btnStart" class="big">ENTER RIGA ▶</button>
+  </div>
+
+  <div class="panel wide hidden" id="pausePanel">
+    <h2>PAUSED</h2>
+    <div class="statgrid" id="statGrid"></div>
+    <div class="row">
+      <button id="btnResume" class="big">RESUME</button>
+    </div>
+    <div class="row">
+      <button class="mid" id="btnJobs">JOBS / RP</button>
+      <button class="mid" id="btnBankDep">BANK +$500</button>
+      <button class="mid" id="btnBankWdr">BANK −$500</button>
+    </div>
+    <div class="row">
+      <button class="mid" id="btnSave">SAVE</button>
+      <button class="mid" id="btnLogout">LOGOUT</button>
+      <button class="mid danger" id="btnReset">RESET SAVE</button>
+    </div>
+    <p class="tips">PC: WASD move · SHIFT sprint · E enter/exit car · CLICK/J attack · SPACE handbrake · H honk · B business · ESC pause<br>Mobile: joystick + buttons. Capture shops &amp; banks, rob them (once per cycle!), defend them from AI gangs.</p>
+  </div>
+
+  <div class="panel hidden" id="bizPanel">
+    <h2 id="bizTitle">BUSINESS</h2>
+    <div id="bizBody"></div>
+    <div class="row" id="bizBtns"></div>
+    <button id="bizClose" class="ghost">CLOSE</button>
+  </div>
+
+  <div class="panel hidden" id="jobPanel">
+    <h2>CHOOSE YOUR JOB</h2>
+    <div id="jobList"></div>
+    <button id="jobClose" class="ghost">CLOSE</button>
+  </div>
+
+</div>
+
+<script src="game.js"></script>
+<script src="game2.js"></script>
+<script src="game3.js"></script>
+<script src="game4.js"></script>
+</body>
+</html>
