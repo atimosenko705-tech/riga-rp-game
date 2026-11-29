@@ -45,14 +45,9 @@ const LS_USERS = 'rigarp_users_v1', LS_SESSION = 'rigarp_session_v1';
 function loadUsers() { try { return JSON.parse(localStorage.getItem(LS_USERS)) || {}; } catch (e) { return {}; } }
 function saveUsers(u) { try { localStorage.setItem(LS_USERS, JSON.stringify(u)); } catch (e) {} }
 function hashPw(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'h' + h.toString(36); }
-const LS_MARKET = 'rigarp_market_v1';
-function marketLoad() { try { return JSON.parse(localStorage.getItem(LS_MARKET)) || []; } catch (e) { return []; } }
-function marketSaveListings(l) { try { localStorage.setItem(LS_MARKET, JSON.stringify(l)); } catch (e) {} }
-let MARKET = marketLoad();
-function marketListings() { return MARKET; }
 function defaultSave() {
   return { skin: 'A', clothes: 'A', job: 'none', wallet: 500, bank: 0, xp: 0, wanted: 0, hp: 100, ap: 0,
-    x: 2000, y: 1500, biz: {}, garage: [], estates: [], spawnAt: 'station', group: null, groupBots: [], playtime: 0, created: Date.now() };
+    x: 2000, y: 1500, biz: {}, garage: [], estates: [], spawnAt: 'station', playtime: 0, created: Date.now() };
 }
 
 /* ================= skins (player-provided PNG sprites) =================
@@ -125,10 +120,6 @@ const JOBS = [
   { id: 'fire', name: 'Firefighter', salary: 100, desc: 'Salary every minute. Drive a fire truck, hold ATTACK to spray water on fires. $250 per fire extinguished.' },
   { id: 'gangster', name: 'Gangster', salary: 60, desc: 'Street salary. You keep +50% more money from robberies.' },
   { id: 'biz', name: 'Businessman', salary: 0, desc: 'Pure capitalist: +25% business passive income. Buy and capture everything.' },
-  { id: 'busdriver', name: 'Bus Driver', salary: 90, desc: 'Drive a bus or trolleybus. Complete intercity routes: drive to the target city and stop for pay.' },
-  { id: 'tramdriver', name: 'Tram Driver', salary: 80, desc: 'Drive a Riga tram (E near a tram, W/S to drive). Every stop with open doors pays $40.' },
-  { id: 'traindriver', name: 'Train Driver', salary: 110, desc: 'Stand at a city station when a train arrives and collect your conductor pay.' },
-  { id: 'trucker', name: 'Truck Delivery', salary: 0, desc: 'Drive a truck. Cargo orders: deliver between Latvian cities for big distance-based pay.' },
 ];
 const JOB_BY_ID = id => JOBS.find(j => j.id === id) || JOBS[0];
 
@@ -298,7 +289,7 @@ const ui = {
   authPanel: $('authPanel'), charPanel: $('charPanel'), pausePanel: $('pausePanel'),
   bizPanel: $('bizPanel'), jobPanel: $('jobPanel'),
 };
-const PANELS = ['authPanel', 'charPanel', 'pausePanel', 'bizPanel', 'jobPanel', 'carPanel', 'tunePanel', 'estatePanel', 'garagePanel', 'marketPanel', 'groupPanel'];
+const PANELS = ['authPanel', 'charPanel', 'pausePanel', 'bizPanel', 'jobPanel', 'carPanel', 'tunePanel', 'estatePanel', 'garagePanel'];
 
 /* ================= game state ================= */
 let state = 'auth';           // auth | chars | play
@@ -321,11 +312,11 @@ const player = {
   hp: 100, maxHp: 100, ap: 0, car: null, tram: null, skin: 'A', clothes: 'A',
   faceDir: 'down', isMoving: false, walkTimer: 0,
   wallet: 500, bank: 0, xp: 0, wanted: 0, job: 'none', nickname: '', isGuest: false, garage: [],
-  estates: [], spawnAt: 'station', group: null, groupBots: [],
+  estates: [], spawnAt: 'station',
   attackCd: 0, sprayCd: 0, dead: false, anim: 0, loadApplied: false,
 };
 
-const vehicles = [], peds = [], cops = [], gangsters = [], allies = [], bullets = [], floaters = [], particles = [], fires = [];
+const vehicles = [], peds = [], cops = [], gangsters = [], bullets = [], floaters = [], particles = [], fires = [];
 const trains = [];
 const trams = [];
 
@@ -760,30 +751,6 @@ function garageCapacity() {
 function carsInGarage() {
   return player.garage.filter(e => e && e.where === 'garage').length;
 }
-
-/* ================= job center + territories (Step 6) ================= */
-let JOB_CENTER = null;
-function genJobCenter() {
-  JOB_CENTER = placeCityBuilding({ x: 2230, y: 1650 }, 'Rīgas Darba Centrs', 'jobcenter', '#3d5a80', 110, 56)
-    || placeCityBuilding({ x: 2050, y: 1400 }, 'Rīgas Darba Centrs', 'jobcenter', '#3d5a80', 110, 56)
-    || null;
-}
-const TERRITORIES = [
-  { id: 'centre',     name: 'Centrs',     x: 2000, y: 1300, r: 170, income: 400 },
-  { id: 'purvciems',  name: 'Purvciems',  x: 2700, y: 1300, r: 170, income: 280 },
-  { id: 'imanta',     name: 'Imanta',     x: 1500, y: 1100, r: 170, income: 280 },
-  { id: 'bolderaja',  name: 'Bolderāja', x: 1250, y: 800,  r: 150, income: 240 },
-  { id: 'jurmala',    name: 'Jūrmala',   x: 700,  y: 1250, r: 180, income: 320 },
-  { id: 'jelgava',    name: 'Jelgava',    x: 1800, y: 2230, r: 180, income: 300 },
-  { id: 'daugavpils', name: 'Daugavpils', x: 3400, y: 2450, r: 180, income: 350 },
-  { id: 'liepaja',    name: 'Liepāja',   x: 500,  y: 2500, r: 180, income: 320 },
-  { id: 'ventspils',  name: 'Ventspils',  x: 700,  y: 620,  r: 160, income: 300 },
-  { id: 'rezekne',    name: 'Rēzekne',   x: 3520, y: 1700, r: 160, income: 280 },
-];
-function genTerritories() {
-  for (const t of TERRITORIES) t.owner = Math.random() < 0.4 ? randi(0, GANGS.length - 1) : null;
-}
-function playerTerritories() { return TERRITORIES.filter(t => t.owner === 'player'); }
 function spawnTrams() {
   trams.length = 0; TRAM_STOPS.length = 0;
   TRAM_ROUTES.forEach((rt, ri) => {

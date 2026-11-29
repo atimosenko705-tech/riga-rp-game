@@ -54,8 +54,6 @@ function netSend() {
     y: Math.round(player.y),
     is_moving: !!player.isMoving,
     car: player.car ? { type: player.car.type, x: Math.round(player.car.x), y: Math.round(player.car.y), angle: +player.car.angle.toFixed(2), tune: player.car.tune || null } : null,
-    group: player.group ? player.group.name : null,
-    group_color: player.group ? player.group.color : null,
     t: Date.now(),
   };
   fetch(SB_URL + '/rest/v1/' + SB_TABLE, { method: 'POST', headers: sbHeaders(), body: JSON.stringify(row) }).catch(() => {});
@@ -77,7 +75,7 @@ async function netPoll() {
       let rp = remotePlayers.get(r.id);
       if (!rp) { rp = { id: r.id }; remotePlayers.set(r.id, rp); }
       rp.tx = r.x; rp.ty = r.y;
-      rp.nickname = (r.nickname || r.id) + (r.group ? ' [' + r.group + ']' : '');
+      rp.nickname = r.nickname || r.id;
       rp.skin = SKINS[r.skin_id] ? r.skin_id : 'A';
       rp.clothes = CLOTHES[r.clothes_id] ? r.clothes_id : 'A';
       rp.dir = r.direction || 'down';
