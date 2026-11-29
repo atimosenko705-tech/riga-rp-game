@@ -238,13 +238,29 @@ function edParseMap(d) {
   for (const m of ED.missions) if (m.id >= ED_ID) ED_ID = m.id + 1;
   return true;
 }
+function edMapCount() { return ED.objects.length + ED.routes.length + ED.missions.length; }
 function loadEditorMap() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(LS_EDITOR)); } catch (e) {}
   if (!edParseMap(d)) { toast('Нет сохранённой карты / Nav saglabātas kartes'); return; }
   applyEditorMap();
   edSyncTop();
-  toast('Карта загружена / Karte ielādēta');
+  toast('Карта загружена - ' + edMapCount() + ' объектов / ielādēts', '#2ecc71');
+  if (typeof netOn !== 'undefined' && netOn) {
+    fetch(SB_URL + '/rest/v1/' + SB_ED_TABLE + '?id=eq.1&select=data,t&order=t.desc&limit=1', { headers: sbHeaders() })
+      .then(r => (r.ok ? r.json() : []))
+      .then(rows => {
+        if (!Array.isArray(rows) || !rows.length || !rows[0].data) return;
+        let localT = 0;
+        try { localT = (JSON.parse(localStorage.getItem(LS_EDITOR)) || {}).t || 0; } catch (e) {}
+        if ((rows[0].t || 0) > localT && edParseMap(rows[0].data)) {
+          applyEditorMap();
+          edSyncTop();
+          toast('Карта загружена - ' + edMapCount() + ' объектов / ielādēts', '#2ecc71');
+        }
+      })
+      .catch(() => {});
+  }
 }
 function edLoadSilent() {
   let d = null;
