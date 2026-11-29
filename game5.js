@@ -53,7 +53,7 @@ function netSend() {
     x: Math.round(player.x),
     y: Math.round(player.y),
     is_moving: !!player.isMoving,
-    car: player.car ? { type: player.car.type, x: Math.round(player.car.x), y: Math.round(player.car.y), angle: +player.car.angle.toFixed(2) } : null,
+    car: player.car ? { type: player.car.type, x: Math.round(player.car.x), y: Math.round(player.car.y), angle: +player.car.angle.toFixed(2), tune: player.car.tune || null } : null,
     t: Date.now(),
   };
   fetch(SB_URL + '/rest/v1/' + SB_TABLE, { method: 'POST', headers: sbHeaders(), body: JSON.stringify(row) }).catch(() => {});
@@ -209,7 +209,7 @@ function drawRemotePlayers() {
     if (rp.x == null || rp.y == null) continue;
     if (rp.car && VTYPES[rp.car.type]) {
       const dims = vehDims(rp.car.type);
-      drawVehicle({ type: rp.car.type, x: rp.car.x, y: rp.car.y, angle: rp.car.angle || 0, w: dims.w, l: dims.l });
+      drawVehicle({ type: rp.car.type, x: rp.car.x, y: rp.car.y, angle: rp.car.angle || 0, w: dims.w, l: dims.l, tune: rp.car.tune });
     } else {
       drawCharSprite(rp.x, rp.y, rp.skin, rp.clothes, rp.dir, rp.moving, rp.walkTimer, rp.nickname, 0);
     }

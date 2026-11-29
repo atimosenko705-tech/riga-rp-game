@@ -83,6 +83,7 @@ function openPanel(id) {
   menuOpen = (id !== 'authPanel' && id !== 'charPanel');
 }
 function closeAllPanels() {
+  if (typeof tuning !== 'undefined' && tuning) { const keep = tuning; tuning = null; keep.v.tune = keep.orig; if (keep.v.gid !== undefined && player.garage[keep.v.gid]) player.garage[keep.v.gid].tune = keep.orig; }
   ui.overlay.classList.add('hidden');
   for (const p of PANELS) $(p).classList.add('hidden');
   menuOpen = false;
@@ -92,6 +93,7 @@ function openPause() {
     ['Nickname', player.nickname || 'Guest'], ['Level', level()], ['XP', Math.round(player.xp)],
     ['Wallet', fmt$(player.wallet)], ['Bank', fmt$(player.bank)],
     ['Businesses', playerOwnedBizs().length], ['Income/min', fmt$(playerIncomePerMin())],
+    ['Cars owned', player.garage.length],
     ['Wanted', player.wanted + '★'], ['Job', JOB_BY_ID(player.job).name],
     ['Kills', kills], ['Robberies', robbed], ['Arrests', arrests], ['Fires out', firesOut],
   ].map(r => '<div>' + r[0] + ' <b>' + r[1] + '</b></div>').join('');
@@ -219,6 +221,118 @@ $('btnGuest').onclick = () => enterGame('Guest', defaultSave(), true);
 
 /* ================= character select ================= */
 let selSkin = 'A', selClothes = 'A';
+/* ================= car shop + tuning panels (Step 4b) ================= */
+function tuneCostLabel(c) { return c === 0 ? 'included' : '\u20ac' + c; }
+function renderCarShop() {
+  const grid = $('carGrid');
+  if (!grid) return;
+  const shop = nearShopSpot();
+  $('carShopTitle').textContent = (shop ? shop.name : 'CAR SHOP') + ' \u00b7 WALLET ' + fmt$(player.wallet);
+  let html = '';
+  for (const c of CAR_CATALOG) {
+    const cfg = TRANSPORT_CONFIG[VTYPES[c.type].cfg];
+    const can = player.wallet >= c.price;
+    html += '<div class="carcard' + (can ? '' : ' locked') + '">'
+      + '<div class="carthumb"><img src="' + cfg.image + '" alt="' + cfg.image + '" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'missing\')"></div>'
+      + '<b>' + c.name + '</b><span>' + c.desc + '</span>'
+      + '<span class="price">\u20ac' + c.price + '</span>'
+      + '<button data-buy="' + c.id + '"' + (can ? '' : ' disabled') + '>BUY</button>'
+      + '</div>';
+  }
+  grid.innerHTML = html;
+  for (const btn of grid.querySelectorAll('[data-buy]')) {
+    btn.onclick = () => { buyCar(btn.getAttribute('data-buy')); renderCarShop(); };
+  }
+  const own = $('carOwned');
+  if (own) {
+    own.innerHTML = player.garage.length
+      ? '<h3>YOUR CARS (' + player.garage.length + ')</h3>' + player.garage.map((g, i) => {
+          const tn = g.tune || {};
+          return '<div class="owncar">' + g.type.toUpperCase() + ' #' + (i + 1)
+            + (tn.paintColor ? ' \u00b7 <span style="color:' + tn.paintColor + '">\u25cf</span>' : '')
+            + (tn.vinyl && tn.vinyl !== 'none' ? ' \u00b7 vinyl: ' + tn.vinyl : '')
+            + (tn.wheels && tn.wheels !== 'classic' ? ' \u00b7 wheels: ' + tn.wheels : '')
+            + '</div>';
+        }).join('')
+      : '<h3>YOUR CARS</h3><div class="owncar">No cars yet \u2014 buy one above.</div>';
+  }
+}
+function renderTuning() {
+  if (!tuning) return;
+  const t = tuning.v.tune;
+  const body = $('tuneBody');
+  if (!body) return;
+  const mk = (label, inner) => '<div class="tunesec"><h4>' + label + '</h4>' + inner + '</div>';
+  let html = '';
+  html += mk('PAINT (' + TUNING.paint.price + '\u20ac) \u00b7 ' + (t.paintFinish || 'metallic'),
+    '<div class="swatches">' + PAINT_COLORS.map(c => '<button class="swatch' + (t.paintColor === c ? ' sel' : '') + '" style="background:' + c + '" data-paint="' + c + '"></button>').join('')
+    + '<button class="tbtn" data-finish="metallic">METALLIC</button><button class="tbtn" data-finish="matte">MATTE</button></div>');
+  html += mk('ROOF COLOR (' + TUNING.roof.price + '\u20ac)',
+    '<div class="swatches"><button class="swatch' + (!t.roofColor ? ' sel' : '') + '" data-roof="">AUTO</button>'
+    + PAINT_COLORS.map(c => '<button class="swatch' + (t.roofColor === c ? ' sel' : '') + '" style="background:' + c + '" data-roof="' + c + '"></button>').join('') + '</div>');
+  html += mk('WHEELS', WHEEL_KEYS.map(k => '<button class="tbtn' + (t.wheels === k ? ' sel' : '') + '" data-wheels="' + k + '">' + k.toUpperCase() + ' (' + tuneCostLabel(TUNING.wheels[k]) + ')</button>').join(' '));
+  html += mk('SPOILER', SPOILER_KEYS.map(k => '<button class="tbtn' + (t.spoiler === k ? ' sel' : '') + '" data-spoiler="' + k + '">' + k.toUpperCase() + ' (' + tuneCostLabel(TUNING.spoiler[k]) + ')</button>').join(' '));
+  html += mk('BUMPERS', BUMPER_KEYS.map(k => '<button class="tbtn' + (t.bumper === k ? ' sel' : '') + '" data-bumper="' + k + '">' + k.toUpperCase() + ' (' + tuneCostLabel(TUNING.bumper[k]) + ')</button>').join(' '));
+  html += mk('LIGHTS / NEON (' + TUNING.neon.on + '\u20ac)',
+    '<button class="tbtn' + (!t.neonColor ? ' sel' : '') + '" data-neon="">NEON OFF</button>'
+    + NEON_COLORS.map(c => '<button class="swatch' + (t.neonColor === c ? ' sel' : '') + '" style="background:' + c + '" data-neon="' + c + '"></button>').join('') + '</div>');
+  html += mk('WINDOWS TINT', TINT_KEYS.map(k => '<button class="tbtn' + (t.tint === k ? ' sel' : '') + '" data-tint="' + k + '">' + k.toUpperCase() + ' (' + tuneCostLabel(TUNING.tint[k]) + ')</button>').join(' '));
+  html += mk('EXHAUST', EXHAUST_KEYS.map(k => '<button class="tbtn' + (t.exhaust === k ? ' sel' : '') + '" data-exhaust="' + k + '">' + k.toUpperCase() + ' (' + tuneCostLabel(TUNING.exhaust[k]) + ')</button>').join(' '));
+  html += mk('SUSPENSION', SUSP_KEYS.map(k => '<button class="tbtn' + (t.suspension === k ? ' sel' : '') + '" data-susp="' + k + '">' + k.toUpperCase() + ' (' + tuneCostLabel(TUNING.suspension[k]) + ')</button>').join(' '));
+  html += mk('VINYL / STICKER',
+    VINYL_KEYS.map(k => '<button class="tbtn' + (t.vinyl === k ? ' sel' : '') + '" data-vinyl="' + k + '">' + k.toUpperCase() + ' (' + tuneCostLabel(TUNING.vinyl[k]) + ')</button>').join(' ')
+    + '<label class="tbtn filebtn">UPLOAD PNG<input type="file" id="vinylFile" accept="image/png,image/jpeg" class="hidden"></label>');
+  body.innerHTML = html;
+  for (const el of body.querySelectorAll('[data-paint]')) el.onclick = () => tuneSet('paintColor', el.getAttribute('data-paint'));
+  for (const el of body.querySelectorAll('[data-finish]')) el.onclick = () => tuneSet('paintFinish', el.getAttribute('data-finish'));
+  for (const el of body.querySelectorAll('[data-roof]')) el.onclick = () => tuneSet('roofColor', el.getAttribute('data-roof') || null);
+  for (const el of body.querySelectorAll('[data-wheels]')) el.onclick = () => tuneSet('wheels', el.getAttribute('data-wheels'));
+  for (const el of body.querySelectorAll('[data-spoiler]')) el.onclick = () => tuneSet('spoiler', el.getAttribute('data-spoiler'));
+  for (const el of body.querySelectorAll('[data-bumper]')) el.onclick = () => tuneSet('bumper', el.getAttribute('data-bumper'));
+  for (const el of body.querySelectorAll('[data-neon]')) el.onclick = () => tuneSet('neonColor', el.getAttribute('data-neon') || null);
+  for (const el of body.querySelectorAll('[data-tint]')) el.onclick = () => tuneSet('tint', el.getAttribute('data-tint'));
+  for (const el of body.querySelectorAll('[data-exhaust]')) el.onclick = () => tuneSet('exhaust', el.getAttribute('data-exhaust'));
+  for (const el of body.querySelectorAll('[data-susp]')) el.onclick = () => tuneSet('suspension', el.getAttribute('data-susp'));
+  for (const el of body.querySelectorAll('[data-vinyl]')) el.onclick = () => tuneSet('vinyl', el.getAttribute('data-vinyl'));
+  const vf = document.getElementById('vinylFile');
+  if (vf && vf.addEventListener) vf.addEventListener('change', () => { if (typeof uploadVinyl === 'function') uploadVinyl(vf); });
+  recomputeTuneCost();
+  $('tuneCost').textContent = 'TO PAY: ' + fmt$(tuning.cost) + ' \u00b7 WALLET ' + fmt$(player.wallet);
+  drawTunePreview();
+}
+function drawTunePreview() {
+  if (!tuning) return;
+  const cv = document.getElementById('tunePreview');
+  if (!cv || !cv.getContext) return;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#15171e'; g.fillRect(0, 0, cv.width, cv.height);
+  const cfg = TRANSPORT_CONFIG[VTYPES[tuning.v.type].cfg];
+  const img = TRANS_SPRITES[cfg.image];
+  g.save();
+  g.translate(cv.width / 2, cv.height / 2);
+  g.scale(2.6, 2.6);
+  drawCarTuned(g, tuning.v.l, tuning.v.w, img, tuning.v.tune, cfg.image);
+  g.restore();
+}
+window.uploadVinyl = function (fileOrUrl) {
+  if (!tuning) { toast('Sit in YOUR tuned car inside the salon first'); return; }
+  const apply = dataUrl => {
+    if (dataUrl.length > 140000) { toast('Vinyl image too large (max ~100KB)'); return; }
+    tuneSet('vinylData', dataUrl);
+    toast('\ud83d\udcbc Custom vinyl loaded \u2014 SAVE TUNING to keep it');
+  };
+  if (typeof fileOrUrl === 'string') { apply(fileOrUrl); return; }
+  const f = fileOrUrl && fileOrUrl.files ? fileOrUrl.files[0] : fileOrUrl;
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => apply(String(r.result));
+  r.readAsDataURL(f);
+};
+$('tuneSave').onclick = () => saveTuning();
+$('tuneClose').onclick = () => cancelTuning();
+$('carClose').onclick = closeAllPanels;
+
 function renderCharSelect() {
   const grid = $('charGrid');
   grid.innerHTML = '';
@@ -298,6 +412,10 @@ function applySave(save) {
   player.x = save.x != null ? clamp(save.x, 40, W - 40) : 1800;
   player.y = save.y != null ? clamp(save.y, 40, H - 40) : 1300;
   player.loadApplied = true;
+  player.garage = Array.isArray(save.garage) ? save.garage : [];
+  for (let i = 0; i < player.garage.length; i++) {
+    if (player.garage[i] && player.garage[i].type) spawnOwnedCar(i, { x: 2070, y: 1000 });
+  }
   if (player.job === 'police') player.ap = Math.max(player.ap, 50);
   for (const b of bizs) {
     const st = save.biz && save.biz[b.id];
@@ -316,7 +434,7 @@ function saveGame() {
     xp: Math.round(player.xp), wanted: player.wanted,
     hp: Math.round(player.hp), ap: Math.round(player.ap),
     x: Math.round(player.x), y: Math.round(player.y),
-    biz: bizState, playtime: Math.round(elapsed),
+    biz: bizState, garage: player.garage, playtime: Math.round(elapsed),
     created: (users[player.nickname].save && users[player.nickname].save.created) || Date.now(),
   };
   saveUsers(users);
@@ -364,6 +482,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
   };
 }
 genCity();
+genCarPlaces();
 genBusinesses();
 spawnParked();
 spawnTrains();
