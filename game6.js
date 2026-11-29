@@ -14,6 +14,8 @@ const SB_ED_TABLE = typeof window.SUPABASE_EDITOR_TABLE === 'string' ? window.SU
 
 let editorActive = false;
 let isAdmin = false;
+let adminLoginOpen = false;
+let edDirty = false;
 let edSel = null;
 let edCat = 0;
 let edItem = null;
@@ -57,6 +59,36 @@ function adminDoLogin() {
   enterGame('admin', defaultSave(), true);
   startPlay();
   edEnter();
+}
+function openAdminLogin() {
+  adminLoginOpen = true;
+  const p = $('adminLoginPanel');
+  if (p) p.classList.remove('hidden');
+  const err = $('alError');
+  if (err) { err.classList.add('hidden'); err.textContent = ''; }
+  const n = $('alName');
+  if (n) { n.value = ''; try { n.focus(); } catch (e) {} }
+  const pw = $('alPass');
+  if (pw) pw.value = '';
+}
+function closeAdminLogin() {
+  adminLoginOpen = false;
+  const p = $('adminLoginPanel');
+  if (p) p.classList.add('hidden');
+}
+function adminLoginSubmit() {
+  const name = ($('alName').value || '').trim();
+  const pass = ($('alPass').value || '');
+  const err = $('alError');
+  if (!adminLogin(name, pass)) {
+    if (err) { err.textContent = 'Неверный пароль / Nepareiza parole'; err.classList.remove('hidden'); }
+    return;
+  }
+  if (err) err.classList.add('hidden');
+  isAdmin = true;
+  closeAdminLogin();
+  edEnter();
+  toast('Вы вошли как администратор / Jūs esat administrators');
 }
 function adminChangeCredentials(name, pass) {
   if (!name || !pass) { toast('Имя и пароль / Vārds un parole'); return; }
@@ -155,9 +187,11 @@ function edRestore(snap) {
   ED.mapW = d.mapW; ED.mapH = d.mapH;
   ED.objects = d.objects || []; ED.routes = d.routes || []; ED.missions = d.missions || [];
   edSel = null;
+  edDirty = true;
   applyEditorMap();
 }
 function edPushUndo() {
+  edDirty = true;
   edUndo.push(edSnapshot());
   if (edUndo.length > 50) edUndo.shift();
   edRedo.length = 0;
@@ -190,7 +224,8 @@ function saveEditorMap() {
   edSaveLocal();
   edServerSave();
   applyEditorMap();
-  toast('Карта сохранена / Karte saglabāta');
+  edDirty = false;
+  toast('Сохранено / Saglabāts', '#2ecc71');
 }
 function edParseMap(d) {
   if (!d) return false;
@@ -203,13 +238,29 @@ function edParseMap(d) {
   for (const m of ED.missions) if (m.id >= ED_ID) ED_ID = m.id + 1;
   return true;
 }
+function edMapCount() { return ED.objects.length + ED.routes.length + ED.missions.length; }
 function loadEditorMap() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(LS_EDITOR)); } catch (e) {}
   if (!edParseMap(d)) { toast('Нет сохранённой карты / Nav saglabātas kartes'); return; }
   applyEditorMap();
   edSyncTop();
-  toast('Карта загружена / Karte ielādēta');
+  toast('Карта загружена - ' + edMapCount() + ' объектов / ielādēts', '#2ecc71');
+  if (typeof netOn !== 'undefined' && netOn) {
+    fetch(SB_URL + '/rest/v1/' + SB_ED_TABLE + '?id=eq.1&select=data,t&order=t.desc&limit=1', { headers: sbHeaders() })
+      .then(r => (r.ok ? r.json() : []))
+      .then(rows => {
+        if (!Array.isArray(rows) || !rows.length || !rows[0].data) return;
+        let localT = 0;
+        try { localT = (JSON.parse(localStorage.getItem(LS_EDITOR)) || {}).t || 0; } catch (e) {}
+        if ((rows[0].t || 0) > localT && edParseMap(rows[0].data)) {
+          applyEditorMap();
+          edSyncTop();
+          toast('Карта загружена - ' + edMapCount() + ' объектов / ielādēts', '#2ecc71');
+        }
+      })
+      .catch(() => {});
+  }
 }
 function edLoadSilent() {
   let d = null;
@@ -421,6 +472,8 @@ function edEnter() {
   toast('РЕДАКТОР / REDAKTORS — F1 выход');
 }
 function edExit() {
+  if (edDirty && typeof confirm === 'function' && confirm('Сохранить изменения? Да / Нет')) saveEditorMap();
+  edDirty = false;
   editorActive = false;
   edSaveLocal();
   $('edTop').classList.add('hidden');
@@ -431,8 +484,10 @@ function edExit() {
   toast('Игра / Spēle');
 }
 function toggleEditor() {
-  if (!isAdmin) { toast('Только для админа / Tikai adminam'); return; }
-  if (editorActive) edExit(); else edEnter();
+  if (adminLoginOpen) { closeAdminLogin(); return; }
+  if (editorActive) { edExit(); return; }
+  if (!isAdmin) { openAdminLogin(); return; }
+  edEnter();
 }
 function edSyncTop() { $('edMapSize').textContent = W + '×' + H; }
 
@@ -956,6 +1011,15 @@ function edDrawMinimap(c, s) {
   b('btnAdminLogin', adminDoLogin);
   const ap = $('inAdminPass');
   if (ap) ap.addEventListener('keydown', e => { if (e.key === 'Enter') adminDoLogin(); });
+  b('alOk', adminLoginSubmit);
+  b('alCancel', closeAdminLogin);
+  const alp = $('alPass'), aln = $('alName');
+  const alKeys = e => {
+    if (e.key === 'Enter') { e.preventDefault(); adminLoginSubmit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeAdminLogin(); }
+  };
+  if (alp) alp.addEventListener('keydown', alKeys);
+  if (aln) aln.addEventListener('keydown', alKeys);
   b('edSave', saveEditorMap);
   b('edLoad', loadEditorMap);
   b('edClear', clearEditorMap);
