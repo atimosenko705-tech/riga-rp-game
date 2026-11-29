@@ -74,6 +74,8 @@ function render() {
       ctx.fillRect(r.a, r.c - ROAD_HALF, r.b - r.a, ROAD_HALF * 2);
     }
   }
+  drawRails(vr);
+  drawTrains(vr);
 
   ctx.strokeStyle = 'rgba(220,190,80,0.5)';
   ctx.lineWidth = 2;
@@ -359,53 +361,70 @@ function drawPlayer() {
 }
 
 function drawVehicle(v) {
+  const t = VTYPES[v.type];
+  const cfg = TRANSPORT_CONFIG[t.cfg];
+  const img = TRANS_SPRITES[cfg.image];
   ctx.save();
   ctx.translate(v.x, v.y); ctx.rotate(v.angle);
-  const l = v.l, w = v.w;
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fillRect(-l / 2 + 3, -w / 2 + 4, l, w);
-  ctx.fillStyle = '#17181c';
-  ctx.fillRect(-l * 0.32, -w / 2 - 1.5, l * 0.16, 3);
-  ctx.fillRect(-l * 0.32, w / 2 - 1.5, l * 0.16, 3);
-  ctx.fillRect(l * 0.18, -w / 2 - 1.5, l * 0.16, 3);
-  ctx.fillRect(l * 0.18, w / 2 - 1.5, l * 0.16, 3);
-  ctx.fillStyle = v.color;
-  roundRectPath(-l / 2, -w / 2, l, w, Math.min(6, w / 3));
-  ctx.fill();
-  ctx.fillStyle = 'rgba(20,30,45,0.85)';
-  roundRectPath(l * 0.12, -w / 2 + 3, l * 0.22, w - 6, 3); ctx.fill();
-  roundRectPath(-l * 0.34, -w / 2 + 3, l * 0.14, w - 6, 3); ctx.fill();
-  ctx.fillStyle = shade(v.color, -18);
-  roundRectPath(-l * 0.18, -w / 2 + 4, l * 0.28, w - 8, 3); ctx.fill();
-  if (VTYPES[v.type].police) {
+  ctx.fillRect(-v.l / 2 + 3, -v.w / 2 + 4, v.l, v.w);
+  if (img) {
+    ctx.drawImage(img, -v.l / 2, -v.w / 2, v.l, v.w);
+  } else {
+    ctx.fillStyle = '#20242e';
+    ctx.fillRect(-v.l / 2, -v.w / 2, v.l, v.w);
+    ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 1;
+    ctx.strokeRect(-v.l / 2 + 0.5, -v.w / 2 + 0.5, v.l - 1, v.w - 1);
+    ctx.fillStyle = '#9aa3b2'; ctx.font = '6px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(cfg.image, 0, 3);
+  }
+  if (t.police) {
     const on = player.wanted > 0;
-    const t = Math.floor(elapsed * 6) % 2;
-    ctx.fillStyle = on && t === 0 ? '#ff4757' : '#5a2030';
-    ctx.fillRect(-l * 0.06, -w / 2 + 2, 7, w / 2 - 2);
-    ctx.fillStyle = on && t === 1 ? '#4fa3ff' : '#1e3350';
-    ctx.fillRect(-l * 0.06, 0, 7, w / 2 - 2);
-    ctx.fillStyle = '#e8e8e8';
-    ctx.fillRect(-l / 2 + 4, -w / 2 + 3, l * 0.26, w - 6);
-    ctx.fillStyle = '#22335c';
-    ctx.font = 'bold 8px sans-serif'; ctx.textAlign = 'center';
-    ctx.save(); ctx.rotate(Math.PI / 2); ctx.fillText('POLICE', 0, 3); ctx.restore();
+    const tt = Math.floor(elapsed * 6) % 2;
+    ctx.fillStyle = on && tt === 0 ? 'rgba(255,71,87,0.9)' : 'rgba(90,32,48,0.9)';
+    ctx.fillRect(-v.l * 0.06, -v.w / 2 + 2, 6, v.w / 2 - 3);
+    ctx.fillStyle = on && tt === 1 ? 'rgba(79,163,255,0.9)' : 'rgba(30,51,80,0.9)';
+    ctx.fillRect(-v.l * 0.06, 1, 6, v.w / 2 - 3);
   }
-  if (VTYPES[v.type].medic) {
-    ctx.fillStyle = '#e74c3c';
-    ctx.fillRect(-3, -2.5, 6, 5); ctx.fillRect(-2.5, -4, 5, 8);
-  }
-  if (VTYPES[v.type].fire) {
-    ctx.fillStyle = '#f1c40f';
-    ctx.fillRect(-l * 0.06, -w / 2 + 2, 8, 4);
-  }
-  if (v.type === 'taxi') {
-    ctx.fillStyle = '#222';
-    ctx.fillRect(-l * 0.08, -w / 2 + 2, 8, 5);
-  }
-  ctx.fillStyle = '#fff3c4';
-  ctx.fillRect(l / 2 - 2, -w / 2 + 3, 2, 4);
-  ctx.fillRect(l / 2 - 2, w / 2 - 7, 2, 4);
   ctx.restore();
+}
+function drawTrains(vr) {
+  const inView = (x1, y1, x2, y2) => x2 > vr.x1 && x1 < vr.x2 && y2 > vr.y1 && y1 < vr.y2;
+  for (const t of trains) {
+    if (!inView(t.x - t.total - 60, t.y - 60, t.x + 60, t.y + 60)) continue;
+    const wl = TRAIN_CFG.wagonLength, tw = TRAIN_CFG.width;
+    for (let i = 0; i < TRAIN_CFG.wagons; i++) {
+      const wx = t.x - i * (wl + TRAIN_WAGON_SPACING) * t.dir;
+      if (!inView(wx - wl, t.y - tw, wx + wl, t.y + tw)) continue;
+      const flip = i === TRAIN_CFG.wagons - 1;
+      const src = i === 0 ? TRAIN_CFG.image : TRANSPORT_DIR + 'train_w2.png';
+      const img = TRANS_SPRITES[src];
+      ctx.save();
+      ctx.translate(wx, t.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(-wl / 2 + 3, -tw / 2 + 4, wl, tw);
+      if (img) {
+        if (flip) { ctx.scale(-1, 1); }
+        ctx.drawImage(img, -wl / 2, -tw / 2, wl, tw);
+      } else {
+        ctx.fillStyle = '#20242e'; ctx.fillRect(-wl / 2, -tw / 2, wl, tw);
+        ctx.strokeStyle = '#ff4757'; ctx.strokeRect(-wl / 2 + 0.5, -tw / 2 + 0.5, wl - 1, tw - 1);
+        ctx.fillStyle = '#9aa3b2'; ctx.font = '6px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(src, 0, 3);
+      }
+      ctx.restore();
+    }
+  }
+}
+function drawRails(vr) {
+  if (RAIL_Y < vr.y1 - 40 || RAIL_Y > vr.y2 + 40) return;
+  ctx.fillStyle = '#4a463f';
+  ctx.fillRect(0, RAIL_Y - 34, W, 68);
+  ctx.strokeStyle = '#6a655c'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, RAIL_Y - 8); ctx.lineTo(W, RAIL_Y - 8);
+  ctx.moveTo(0, RAIL_Y + 8); ctx.lineTo(W, RAIL_Y + 8);
+  ctx.stroke();
 }
 function roundRectPath(x, y, w, h, r) {
   ctx.beginPath();

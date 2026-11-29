@@ -239,6 +239,7 @@ const player = {
 };
 
 const vehicles = [], peds = [], cops = [], gangsters = [], bullets = [], floaters = [], particles = [], fires = [];
+const trains = [];
 
 function level() { return 1 + Math.floor(Math.sqrt(Math.max(0, player.xp) / 150)); }
 function addXp(n) {
@@ -425,22 +426,73 @@ function genBusinesses() {
 }
 
 /* ================= vehicles ================= */
-const VTYPES = {
-  sedan: { w: 24, l: 44, ms: 260, acc: 120, color: '#b8bcc4' },
-  sport: { w: 22, l: 42, ms: 340, acc: 170, color: '#e74c3c' },
-  taxi: { w: 24, l: 44, ms: 250, acc: 120, color: '#f1c40f' },
-  van: { w: 28, l: 56, ms: 210, acc: 90, color: '#8d6e63' },
-  bus: { w: 30, l: 84, ms: 180, acc: 70, color: '#3f7fbf' },
-  police: { w: 24, l: 46, ms: 300, acc: 150, color: '#22335c', police: true },
-  ambulance: { w: 28, l: 62, ms: 240, acc: 110, color: '#e8e8e8', medic: true },
-  firetruck: { w: 32, l: 80, ms: 200, acc: 90, color: '#c0392b', fire: true },
-  moto: { w: 12, l: 26, ms: 320, acc: 180, color: '#27ae60' },
+/* Transport sprites: ONLY player-provided images (assets/transport/).
+   Size depends ONLY on TYPE (TRANSPORT_CONFIG) — never random, never per model.
+   Missing file = placeholder with the filename (no self-drawn vehicles). */
+const TRANSPORT_DIR = 'assets/transport/';
+const TRANSPORT_CONFIG = {
+  car:          { width: 32, length: 64,  image: 'assets/transport/car_sedan.png' },
+  car_hatchback:{ width: 32, length: 64,  image: 'assets/transport/car_hatchback.png' },
+  car_cabrio:   { width: 32, length: 64,  image: 'assets/transport/car_cabrio.png' },
+  motorcycle:   { width: 16, length: 48,  image: 'assets/transport/motorcycle.png' },
+  jeep:         { width: 32, length: 72,  image: 'assets/transport/jeep.png' },
+  truck:        { width: 40, length: 100, image: 'assets/transport/truck.png' },
+  bus:          { width: 40, length: 120, image: 'assets/transport/bus.png' },
+  trolleybus:   { width: 40, length: 140, image: 'assets/transport/trolleybus.png' },
+  tram:         { width: 40, length: 140, image: 'assets/transport/tram.png' },
+  train:        { width: 44, wagonLength: 100, wagons: 4, image: 'assets/transport/train_w1.png' },
+  taxi:         { width: 32, length: 64,  image: 'assets/transport/taxi.png' },
+  police:       { width: 32, length: 64,  image: 'assets/transport/police.png' },
+  ambulance:    { width: 40, length: 80,  image: 'assets/transport/ambulance.png' },
+  firetruck:    { width: 40, length: 100, image: 'assets/transport/firetruck.png' },
 };
+const TRANS_SPRITES = {}, TRANS_MISSING = {};
+function loadTransportAssets() {
+  const seen = {};
+  const load = src => {
+    if (seen[src]) return;
+    seen[src] = true;
+    const im = new Image();
+    im.onload = () => { TRANS_SPRITES[src] = im; };
+    im.onerror = () => { TRANS_MISSING[src] = true; };
+    im.src = src;
+  };
+  for (const k in TRANSPORT_CONFIG) load(TRANSPORT_CONFIG[k].image);
+  load(TRANSPORT_DIR + 'train_w2.png');
+}
+const VTYPES = {
+  sedan:      { cfg: 'car',           ms: 260, acc: 120, color: '#b8bcc4' },
+  hatchback:  { cfg: 'car_hatchback', ms: 255, acc: 120, color: '#c9ccd2' },
+  cabrio:     { cfg: 'car_cabrio',    ms: 295, acc: 145, color: '#e74c3c' },
+  jeep:       { cfg: 'jeep',          ms: 240, acc: 110, color: '#d38b3d' },
+  truck:      { cfg: 'truck',         ms: 200, acc: 80,  color: '#e6e6e6' },
+  taxi:       { cfg: 'taxi',          ms: 250, acc: 120, color: '#f1c40f', taxi: true },
+  moto:       { cfg: 'motorcycle',    ms: 320, acc: 180, color: '#27ae60' },
+  bus:        { cfg: 'bus',           ms: 180, acc: 70,  color: '#f4f6f8' },
+  trolleybus: { cfg: 'trolleybus',    ms: 170, acc: 65,  color: '#eef2f7' },
+  tram:       { cfg: 'tram',          ms: 170, acc: 65,  color: '#eef2f7' },
+  police:     { cfg: 'police',        ms: 300, acc: 150, color: '#22335c', police: true },
+  ambulance:  { cfg: 'ambulance',     ms: 240, acc: 110, color: '#e8e8e8', medic: true },
+  firetruck:  { cfg: 'firetruck',     ms: 200, acc: 90,  color: '#c0392b', fire: true },
+};
+function vehDims(type) {
+  const c = TRANSPORT_CONFIG[VTYPES[type].cfg];
+  return { w: c.width, l: c.length };
+}
+const TRAIN_CFG = TRANSPORT_CONFIG.train;
+const TRAIN_WAGON_SPACING = 6;
+const RAIL_Y = 3100;
+function spawnTrain() {
+  const wl = TRAIN_CFG.wagonLength;
+  const total = TRAIN_CFG.wagons * (wl + TRAIN_WAGON_SPACING);
+  trains.push({ x: -total - rand(0, 1200), y: RAIL_Y, dir: 1, speed: 150, total });
+}
 
 function makeVehicle(type, x, y, angle, driver) {
   const t = VTYPES[type];
+  const dims = vehDims(type);
   const v = {
-    type, x, y, angle, speed: 0, w: t.w, l: t.l, driver: driver || 'parked',
+    type, x, y, angle, speed: 0, w: dims.w, l: dims.l, driver: driver || 'parked',
     axis: null, sign: 1, lane: 0, seg: null, cruise: rand(105, 145),
     color: t.color, turnCd: 0, arrestT: 0, avoidDir: Math.random() < 0.5 ? 1 : -1,
     target: null, hp: undefined, mode: null,
@@ -467,7 +519,7 @@ function spawnTraffic() {
   const y = seg.o === 'v' ? m : lane;
   if (riverBlocked(x, y)) return;
   for (const v of vehicles) if (dist(v.x, v.y, x, y) < 90) return;
-  const type = pick(['sedan', 'sedan', 'sedan', 'taxi', 'van', 'sport', 'moto', 'bus']);
+  const type = pick(['sedan', 'sedan', 'sedan', 'hatchback', 'taxi', 'cabrio', 'jeep', 'truck', 'moto', 'bus', 'trolleybus', 'tram']);
   const v = makeVehicle(type, x, y, 0, 'ai');
   v.axis = seg.o; v.sign = sign; v.lane = lane; v.seg = seg;
   v.speed = v.cruise;
@@ -484,7 +536,7 @@ function spawnParked() {
     let ok = true;
     for (const v of vehicles) if (dist(v.x, v.y, x, y) < 70) { ok = false; break; }
     if (!ok) continue;
-    const type = pick(['sedan', 'sedan', 'taxi', 'van', 'moto', 'sport', 'bus']);
+    const type = pick(['sedan', 'sedan', 'hatchback', 'taxi', 'cabrio', 'jeep', 'truck', 'moto']);
     makeVehicle(type, x, y, seg.o === 'v' ? Math.PI / 2 : 0, 'parked');
   }
 }

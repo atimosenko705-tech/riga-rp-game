@@ -349,6 +349,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 
 /* ================= boot ================= */
 loadSkinAssets();
+loadTransportAssets();
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
   CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
@@ -364,6 +365,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 genCity();
 genBusinesses();
 spawnParked();
+spawnTrain();
 spawnPeds();
 for (let i = 0; i < 3; i++) spawnCop();
 for (let i = 0; i < 22; i++) spawnTraffic();
