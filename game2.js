@@ -32,7 +32,7 @@ function diePlayer() {
   }
   setTimeout(() => {
     if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 80; }
-    else { player.x = 1900; player.y = 1330; }
+    else { player.x = SPAWN.x; player.y = SPAWN.y; }
     player.hp = player.maxHp; player.ap = 0; player.wanted = 0; player.dead = false;
     if (war) failWar(war.mode === 'gangAttack' ? '' : 'You died — attack failed.');
   }, 1800);
@@ -666,9 +666,11 @@ function updatePolice(dt) {
 /* ================= main update ================= */
 function updateTrains(dt) {
   for (const t of trains) {
-    t.x += t.dir * t.speed * dt;
-    if (t.dir > 0 && t.x - t.total > W + 200) t.x = -200;
-    else if (t.dir < 0 && t.x + t.total < -200) t.x = W + 200;
+    const rt = RAIL_ROUTES[t.route];
+    if (!rt) continue;
+    t.s += t.dir * t.speed * dt;
+    if (t.s > rt.len - 30) { t.s = rt.len - 30; t.dir = -1; }
+    if (t.s < t.total + 30) { t.s = t.total + 30; t.dir = 1; }
   }
 }
 

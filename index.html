@@ -22,6 +22,7 @@
     <div class="pill stars" id="hudStars">☆☆☆☆☆</div>
     <div class="pill clock" id="hudClock">08:00</div>
     <div class="pill job" id="hudJob">Unemployed</div>
+    <div class="pill online" id="hudOnline">👥 1</div>
     <button id="btnPause" class="iconbtn" title="Pause">❚❚</button>
   </div>
   <div id="bars">
@@ -31,6 +32,7 @@
   <canvas id="minimap" width="200" height="152"></canvas>
 </div>
 
+<input id="chatInput" class="hidden" type="text" maxlength="90" placeholder="Chat... ENTER send · ESC close" autocomplete="off">
 <div id="log"></div>
 <div id="banner" class="hidden"><span id="bannerText"></span></div>
 <div id="toast" class="hidden"></div>
@@ -92,7 +94,7 @@
       <button class="mid" id="btnLogout">LOGOUT</button>
       <button class="mid danger" id="btnReset">RESET SAVE</button>
     </div>
-    <p class="tips">PC: WASD move · SHIFT sprint · E enter/exit car · CLICK/J attack · SPACE handbrake · H honk · B business · ESC pause<br>Mobile: joystick + buttons. Capture shops &amp; banks, rob them (once per cycle!), defend them from AI gangs.</p>
+    <p class="tips">PC: WASD move · SHIFT sprint · E enter/exit car · CLICK/J attack · SPACE handbrake · H honk · B business · T chat · ESC pause<br>Mobile: joystick + buttons. Capture shops &amp; banks, rob them (once per cycle!), defend them from AI gangs. Whole Latvia map: drive from Riga to any city.</p>
   </div>
 
   <div class="panel hidden" id="bizPanel">

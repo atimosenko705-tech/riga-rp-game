@@ -35,18 +35,31 @@ function render() {
   }
 
   ctx.fillStyle = '#1d3a52';
-  ctx.fillRect(vr.x1, RIVER.y1, vr.x2 - vr.x1, RIVER.y2 - RIVER.y1);
-  ctx.strokeStyle = 'rgba(140,190,230,0.18)';
-  ctx.lineWidth = 2;
-  for (let x = Math.max(0, Math.floor(vr.x1 / 90) * 90); x < Math.min(W, vr.x2); x += 90) {
-    ctx.beginPath();
-    ctx.moveTo(x, RIVER.y1 + 30);
-    ctx.quadraticCurveTo(x + 45, RIVER.y1 + 70, x, RIVER.y1 + 110);
-    ctx.stroke();
+  if (vr.x1 < SEA_X) ctx.fillRect(vr.x1, vr.y1, Math.min(SEA_X, vr.x2) - vr.x1, vr.y2 - vr.y1);
+  if (vr.y1 < GULF.y2 && vr.x2 > GULF.x1) {
+    const gx1 = Math.max(GULF.x1, vr.x1), gx2 = Math.min(GULF.x2, vr.x2);
+    ctx.fillRect(gx1, vr.y1, gx2 - gx1, Math.min(GULF.y2, vr.y2) - vr.y1);
   }
-  ctx.fillStyle = '#55565c';
-  ctx.fillRect(vr.x1, RIVER.y1 - 10, vr.x2 - vr.x1, 10);
-  ctx.fillRect(vr.x1, RIVER.y2, vr.x2 - vr.x1, 10);
+  let rx1 = 0;
+  if (vr.x2 > RIVER.x1) {
+    rx1 = Math.max(RIVER.x1, vr.x1);
+    ctx.fillRect(rx1, RIVER.y1, vr.x2 - rx1, RIVER.y2 - RIVER.y1);
+    ctx.strokeStyle = 'rgba(140,190,230,0.18)';
+    ctx.lineWidth = 2;
+    for (let x = Math.max(RIVER.x1, Math.floor(vr.x1 / 90) * 90); x < Math.min(W, vr.x2); x += 90) {
+      ctx.beginPath();
+      ctx.moveTo(x, RIVER.y1 + 25);
+      ctx.quadraticCurveTo(x + 45, RIVER.y1 + 50, x, RIVER.y1 + 75);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#55565c';
+    ctx.fillRect(rx1, RIVER.y1 - 10, vr.x2 - rx1, 10);
+    ctx.fillRect(rx1, RIVER.y2, vr.x2 - rx1, 10);
+  }
+  if (vis(BEACH.x1, BEACH.y1, BEACH.x2, BEACH.y2)) {
+    ctx.fillStyle = '#d9c98d';
+    ctx.fillRect(BEACH.x1, BEACH.y1, BEACH.x2 - BEACH.x1, BEACH.y2 - BEACH.y1);
+  }
 
   for (const bx of BRIDGES) {
     if (!vis(bx - 60, RIVER.y1 - 20, bx + 60, RIVER.y2 + 20)) continue;
@@ -161,7 +174,21 @@ function render() {
   }
 
   for (const sp of specials) {
-    if (sp.t === 'monument') {
+    if (sp.t === 'plaza') {
+      if (!vis(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h)) continue;
+      ctx.fillStyle = '#8d8578';
+      ctx.fillRect(sp.x, sp.y, sp.w, sp.h);
+    } else if (sp.t === 'citysign') {
+      if (!vis(sp.x - 60, sp.y - 40, sp.x + 60, sp.y + 30)) continue;
+      ctx.fillStyle = '#5a4632';
+      ctx.fillRect(sp.x - 2, sp.y - 4, 4, 26);
+      ctx.fillStyle = '#2e6b3e';
+      ctx.strokeStyle = '#e8f2e8'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(sp.x - 46, sp.y - 30, 92, 26, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(sp.name, sp.x, sp.y - 12);
+    } else if (sp.t === 'monument') {
       if (!vis(sp.x - 30, sp.y - 70, sp.x + 30, sp.y + 30)) continue;
       ctx.fillStyle = '#7d7466';
       ctx.fillRect(sp.x - 3, sp.y - 42, 6, 48);
@@ -170,9 +197,9 @@ function render() {
       ctx.fillStyle = '#c9b98a';
       ctx.beginPath(); ctx.moveTo(sp.x, sp.y - 58); ctx.lineTo(sp.x + 6, sp.y - 42); ctx.lineTo(sp.x - 6, sp.y - 42); ctx.closePath(); ctx.fill();
     } else if (sp.t === 'label' && sp.name) {
-      if (!vis(sp.x - 100, sp.y - 20, sp.x + 100, sp.y + 20)) continue;
-      ctx.font = sp.park ? 'bold 15px sans-serif' : 'bold 12px sans-serif';
-      ctx.fillStyle = sp.park ? 'rgba(190,230,170,0.55)' : 'rgba(200,210,230,0.45)';
+      if (!vis(sp.x - 140, sp.y - 30, sp.x + 140, sp.y + 30)) continue;
+      ctx.font = sp.city ? 'bold 22px sans-serif' : sp.park ? 'bold 15px sans-serif' : 'bold 12px sans-serif';
+      ctx.fillStyle = sp.city ? 'rgba(255,255,255,0.7)' : sp.park ? 'rgba(190,230,170,0.55)' : 'rgba(200,210,230,0.45)';
       ctx.textAlign = 'center';
       ctx.fillText(sp.name, sp.x, sp.y);
     }
@@ -181,11 +208,11 @@ function render() {
   ctx.font = 'bold 20px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(230,200,160,0.5)';
-  if (vis(1500, 720, 2100, 790)) ctx.fillText('V E C R Ī G A', 1800, 780);
+  if (vis(1600, 1240, 1800, 1310)) ctx.fillText('V E C R Ī G A', 1700, 1300);
   ctx.font = 'bold 13px sans-serif';
   ctx.fillStyle = 'rgba(200,210,230,0.35)';
-  if (vis(1100, 2010, 1700, 2040)) ctx.fillText('Mūkusalas iela', 1400, 2035);
-  if (vis(3050, 2010, 3650, 2040)) ctx.fillText('Maskavas iela', 3350, 2035);
+  if (vis(1700, 2080, 2300, 2115)) ctx.fillText('Mūkusalas iela', 2000, 2105);
+  if (vis(1600, 725, 2000, 760)) ctx.fillText('Brīvības iela', 1800, 750);
 
   for (const b of bizs) {
     if (!vis(b.x - 70, b.y - 100, b.x + 70, b.y + 40)) continue;
@@ -390,21 +417,21 @@ function drawVehicle(v) {
 }
 function drawTrains(vr) {
   const inView = (x1, y1, x2, y2) => x2 > vr.x1 && x1 < vr.x2 && y2 > vr.y1 && y1 < vr.y2;
+  const wl = TRAIN_CFG.wagonLength, tw = TRAIN_CFG.width;
   for (const t of trains) {
-    if (!inView(t.x - t.total - 60, t.y - 60, t.x + 60, t.y + 60)) continue;
-    const wl = TRAIN_CFG.wagonLength, tw = TRAIN_CFG.width;
+    const rt = RAIL_ROUTES[t.route];
+    if (!rt) continue;
     for (let i = 0; i < TRAIN_CFG.wagons; i++) {
-      const wx = t.x - i * (wl + TRAIN_WAGON_SPACING) * t.dir;
-      if (!inView(wx - wl, t.y - tw, wx + wl, t.y + tw)) continue;
-      const flip = i === TRAIN_CFG.wagons - 1;
-      const src = i === 0 ? TRAIN_CFG.image : TRANSPORT_DIR + 'train_w2.png';
+      const p = railPointAt(rt, t.s - i * (wl + TRAIN_WAGON_SPACING) * t.dir);
+      if (!inView(p.x - wl, p.y - tw, p.x + wl, p.y + tw)) continue;
+      const src = (i === 0 || i === TRAIN_CFG.wagons - 1) ? TRAIN_CFG.image : TRANSPORT_DIR + 'train_w2.png';
       const img = TRANS_SPRITES[src];
       ctx.save();
-      ctx.translate(wx, t.y);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.ang + (t.dir < 0 ? Math.PI : 0) + (i === TRAIN_CFG.wagons - 1 ? Math.PI : 0));
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.fillRect(-wl / 2 + 3, -tw / 2 + 4, wl, tw);
       if (img) {
-        if (flip) { ctx.scale(-1, 1); }
         ctx.drawImage(img, -wl / 2, -tw / 2, wl, tw);
       } else {
         ctx.fillStyle = '#20242e'; ctx.fillRect(-wl / 2, -tw / 2, wl, tw);
@@ -417,14 +444,21 @@ function drawTrains(vr) {
   }
 }
 function drawRails(vr) {
-  if (RAIL_Y < vr.y1 - 40 || RAIL_Y > vr.y2 + 40) return;
-  ctx.fillStyle = '#4a463f';
-  ctx.fillRect(0, RAIL_Y - 34, W, 68);
-  ctx.strokeStyle = '#6a655c'; ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, RAIL_Y - 8); ctx.lineTo(W, RAIL_Y - 8);
-  ctx.moveTo(0, RAIL_Y + 8); ctx.lineTo(W, RAIL_Y + 8);
-  ctx.stroke();
+  for (const rt of RAIL_ROUTES) {
+    for (let i = 0; i < rt.pts.length - 1; i++) {
+      const ax = rt.pts[i][0], ay = rt.pts[i][1], bx = rt.pts[i + 1][0], by = rt.pts[i + 1][1];
+      if (Math.max(ax, bx) + 20 < vr.x1 || Math.min(ax, bx) - 20 > vr.x2 || Math.max(ay, by) + 20 < vr.y1 || Math.min(ay, by) - 20 > vr.y2) continue;
+      const L = Math.max(1, Math.hypot(bx - ax, by - ay));
+      const px = -(by - ay) / L * 5, py = (bx - ax) / L * 5;
+      ctx.strokeStyle = '#4a463f'; ctx.lineWidth = 26;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.strokeStyle = '#7a756a'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ax + px, ay + py); ctx.lineTo(bx + px, by + py);
+      ctx.moveTo(ax - px, ay - py); ctx.lineTo(bx - px, by - py);
+      ctx.stroke();
+    }
+  }
 }
 function roundRectPath(x, y, w, h, r) {
   ctx.beginPath();
@@ -445,18 +479,35 @@ mmStatic.width = 200; mmStatic.height = Math.round(H * MMS);
 function renderMinimapStatic() {
   const c = mmStatic.getContext('2d');
   const s = MMS;
-  c.fillStyle = '#2b3a2a'; c.fillRect(0, 0, mmStatic.width, mmStatic.height);
-  c.fillStyle = '#3c4a39';
-  for (const p of parks) c.fillRect(p.x * s, p.y * s, p.w * s, p.h * s);
+  c.fillStyle = '#31502f'; c.fillRect(0, 0, mmStatic.width, mmStatic.height);
   c.fillStyle = '#1d3a52';
-  c.fillRect(0, RIVER.y1 * s, mmStatic.width, (RIVER.y2 - RIVER.y1) * s);
-  c.fillStyle = '#4a4e57';
-  for (const r of roads) {
-    if (r.o === 'v') c.fillRect((r.c - ROAD_HALF) * s, r.a * s, ROAD_HALF * 2 * s, (r.b - r.a) * s);
-    else c.fillRect(r.a * s, (r.c - ROAD_HALF) * s, (r.b - r.a) * s, ROAD_HALF * 2 * s);
+  c.fillRect(0, 0, SEA_X * s, mmStatic.height);
+  c.fillRect(GULF.x1 * s, 0, (GULF.x2 - GULF.x1) * s, GULF.y2 * s);
+  c.fillStyle = '#d9c98d';
+  c.fillRect(BEACH.x1 * s, BEACH.y1 * s, (BEACH.x2 - BEACH.x1) * s, (BEACH.y2 - BEACH.y1) * s);
+  c.fillRect(RIVER.x1 * s, RIVER.y1 * s, mmStatic.width - RIVER.x1 * s, (RIVER.y2 - RIVER.y1) * s);
+  c.strokeStyle = '#6a655c'; c.lineWidth = 1;
+  for (const rt of RAIL_ROUTES) {
+    c.beginPath();
+    c.moveTo(rt.pts[0][0] * s, rt.pts[0][1] * s);
+    for (let i = 1; i < rt.pts.length; i++) c.lineTo(rt.pts[i][0] * s, rt.pts[i][1] * s);
+    c.stroke();
   }
-  c.fillStyle = 'rgba(190,160,110,0.6)';
+  c.fillStyle = '#454a54';
+  for (const r of roads) {
+    if (r.o === 'v') c.fillRect((r.c - ROAD_HALF) * s, r.a * s, Math.max(1, ROAD_HALF * 2 * s), (r.b - r.a) * s);
+    else c.fillRect(r.a * s, (r.c - ROAD_HALF) * s, (r.b - r.a) * s, Math.max(1, ROAD_HALF * 2 * s));
+  }
+  c.fillStyle = 'rgba(190,160,110,0.55)';
   for (const b of blocks) if (b.style === 'old') c.fillRect(b.x1 * s, b.y1 * s, (b.x2 - b.x1) * s, (b.y2 - b.y1) * s);
+  c.textAlign = 'center';
+  for (const city of CITIES) {
+    c.fillStyle = '#e8b84a';
+    c.beginPath(); c.arc(city.x * s, city.y * s, city.big ? 3 : 2, 0, TAU); c.fill();
+    c.fillStyle = city.big ? '#ffffff' : 'rgba(255,255,255,0.85)';
+    c.font = city.big ? 'bold 8px sans-serif' : '6px sans-serif';
+    c.fillText(city.name, city.x * s, city.y * s - 4);
+  }
 }
 function renderMinimap() {
   mmx.clearRect(0, 0, mmc.width, mmc.height);

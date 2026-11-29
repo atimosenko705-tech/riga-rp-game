@@ -23,6 +23,7 @@ function onKeyPress(code) {
   if (code === 'KeyE') tryEnterExit();
   else if (code === 'KeyH') honk();
   else if (code === 'KeyJ') doAttack();
+  else if (code === 'KeyT') { if (typeof openChat === 'function') openChat(); }
   else if (code === 'KeyB') { const b = nearbyBiz(95); if (b) openBizMenu(b); else toast('Stand near a shop or bank'); }
   else if (code === 'Escape') { if (menuOpen) closeAllPanels(); else openPause(); }
 }
@@ -365,7 +366,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 genCity();
 genBusinesses();
 spawnParked();
-spawnTrain();
+spawnTrains();
 spawnPeds();
 for (let i = 0; i < 3; i++) spawnCop();
 for (let i = 0; i < 22; i++) spawnTraffic();
@@ -397,7 +398,7 @@ function frame(now) {
     ctx.fillStyle = '#0b0d12';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const s = zoom * DPR * 0.9;
-    ctx.setTransform(s, 0, 0, s, (CW / 2) * DPR - 1900 * s, (CH / 2) * DPR - 1150 * s);
+    ctx.setTransform(s, 0, 0, s, (CW / 2) * DPR - SPAWN.x * s, (CH / 2) * DPR - 1350 * s);
     ctx.fillStyle = '#2b372a'; ctx.fillRect(0, 0, W, H);
     for (const blk of blocks) { ctx.fillStyle = DISTRICT_COLORS[blk.style]; ctx.fillRect(blk.x1, blk.y1, blk.x2 - blk.x1, blk.y2 - blk.y1); }
     for (const p of parks) { ctx.fillStyle = '#3e5a35'; ctx.fillRect(p.x, p.y, p.w, p.h); }

@@ -95,3 +95,6 @@ h2#bizTitle, h2 { font-size:20px; }
   #bars { width:130px; }
   .logo { font-size:30px; }
 }
+.pill.online { color:#7ef9ff; border-color:rgba(46,204,113,.45); }
+#chatInput { position:fixed; left:12px; bottom:14px; width:min(420px, 62vw); background:rgba(10,14,22,.92); border:1px solid rgba(0,229,255,.45); border-radius:10px; color:#e8f6ff; padding:10px 14px; font:14px 'Segoe UI', sans-serif; z-index:45; box-shadow:0 0 14px rgba(0,229,255,.18); outline:none; }
+#chatInput::placeholder { color:#5d6b85; }
