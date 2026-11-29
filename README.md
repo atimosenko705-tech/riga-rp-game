@@ -8,14 +8,16 @@ Open `index.html` in any modern browser — the game is playable immediately aft
 
 ## Features
 
-- **Living city** — 2D/2.5D map of Riga: the Daugava river with 3 bridges, Old Town (Rātslaukums, Melngalvju nams, Rīgas Doms, Rīgas pils), parks (Vērmanes dārzs, Esplanāde, Brīvības piemineklis), hospitals, police & fire stations, traffic lights, crosswalks, day/night cycle.
+- **Whole Latvia map (4000×3000)** — drive from Riga to any city: RĪGA (capital, center — Central Station, Vecrīga, Rīgas Pils, Central Market, Brīvības iela, Daugava with bridges), JŪRMALA (beach, Jomas iela), LIEPĀJA, VENTSPILS (ports), JELGAVA, DAUGAVPILS, RĒZEKNE, VALMIERA, plus Cēsis, Kuldīga, Talsi, Tukums, Saldus, Ogre. Connected highways with Latvian road signs, Baltic sea + Gulf of Riga coasts, Jurmala beach, railways with trains running between cities (trains never leave the rails).
+- **Central Station spawn** — you always start in front of Rīgas Centrālā Stacija (x2000, y1500) facing the camera, with 8 vehicles parked right next to you. The minimap shows all of Latvia with city names.
+- **Living city** — 2D/2.5D streets: the Daugava river with bridges, Old Town (Rātslaukums, Melngalvju nams, Rīgas Doms, Rīgas pils), parks, hospitals, police & fire stations, traffic lights, crosswalks, day/night cycle.
 - **Traffic & life AI** — cars drive on lanes, obey lights, avoid collisions; pedestrians wander sidewalks; police patrol and chase/arrest by wanted stars (1–5); ambulances auto-dispatch when you're low on health; random fires fought by NPC firefighters.
 - **Any vehicle drivable** — sedans, sports cars, taxis, buses, police cars, ambulances, fire trucks, motorcycles. Enter with `E` / CAR button; brake, handbrake, honk.
 - **Business economy & territory war** — 16 capturable shops and banks. Capture (pay the price), earn passive income every 60 s, defend your businesses from AI gang attacks ("YOUR BUSINESS UNDER ATTACK"), or attack gang-owned ones to steal them.
 - **Robbery rule** — robbing takes the whole till at once, stops that business's passive income until it is recaptured, and starts a 10-minute robbery cooldown.
 - **6 jobs** — Taxi driver, Policeman, Paramedic, Firefighter, Gangster, Businessman — each with its own missions and salary.
 - **8 characters** — built from player-provided PNG sprite art (`assets/characters/`): skins A–H (Boy Orange, Boy Mohawk Green, Man Bald, Old Man, Girl Red Hair, Girl Ponytail, Girl Brown Hair, Girl Blonde Bun), each exactly 32×48. Front/side/back direction views with mirrored side for left movement, code-driven walk animation (frame switching + bobbing, no GIF), 4 clothes variants (A striped, B orange jacket, C medic with red cross, D police) — police/paramedic jobs auto-equip their uniform. Change skin + clothes anytime from the pause menu.
-- **Optional online sync** — define `window.SUPABASE_URL` + `window.SUPABASE_ANON_KEY` (and create the `riga_players` table) to broadcast skin, clothes, direction, position and walking state; other players are drawn with the exact same sprites and nickname above the head. Unconfigured = fully offline.
+- **Optional online sync** — define `window.SUPABASE_URL` + `window.SUPABASE_ANON_KEY` (and create the `riga_players` + `riga_chat` tables) to broadcast skin, clothes, direction, position, walking state **and the car you're driving**; other players are drawn with the exact same sprites and nickname above the head. Chat with `T`. Online player count in the HUD. If no server is configured (or it's down) the game still works fully offline: 6 simulated players (bots) walk the cities, chat echoes locally — never a black screen.
 
 ## Controls
 
@@ -28,6 +30,7 @@ Open `index.html` in any modern browser — the game is playable immediately aft
 | Capture business | `B` near a business | CAPTURE button |
 | Rob business | `B` menu → ROB | ROB button |
 | Honk | `H` | HORN button |
+| Chat | `T` | — |
 | Pause / menu | `Esc` | ☰ button |
 
 ## Tech

@@ -47,7 +47,7 @@ function saveUsers(u) { try { localStorage.setItem(LS_USERS, JSON.stringify(u));
 function hashPw(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'h' + h.toString(36); }
 function defaultSave() {
   return { skin: 'A', clothes: 'A', job: 'none', wallet: 500, bank: 0, xp: 0, wanted: 0, hp: 100, ap: 0,
-    x: 1800, y: 1300, biz: {}, playtime: 0, created: Date.now() };
+    x: 2000, y: 1500, biz: {}, playtime: 0, created: Date.now() };
 }
 
 /* ================= skins (player-provided PNG sprites) =================
@@ -130,13 +130,89 @@ const GANGS = [
   { name: 'Dockside Syndicate', color: '#f39c12' },
 ];
 
-/* ================= world constants ================= */
-const W = 4200, H = 3200;
+/* ================= world: whole Latvia ================= */
+const W = 4000, H = 3000;
 const ROAD_HALF = 30, SIDEWALK = 16, LANE = 14;
-const VX = [300, 800, 1300, 1800, 2300, 2800, 3300, 3800];
-const HY = [300, 750, 1200, 1460, 1740, 2000, 2450, 2900];
-const BRIDGES = [800, 1800, 2800];
-const RIVER = { y1: 1500, y2: 1700 };
+
+const RIVER = { x1: 1350, y1: 1850, y2: 1950 };        /* Daugava through Riga, flows east */
+const SEA_X = 300;                                     /* Baltic sea, west coast */
+const GULF = { x1: 300, x2: 1900, y2: 420 };           /* Gulf of Riga, north coast */
+const BEACH = { x1: 300, y1: 850, x2: 380, y2: 1650 }; /* Jurmala beach */
+const BRIDGES = [1800, 2200, 3400];
+
+const SPAWN = { x: 2000, y: 1500 };                    /* in front of Riga Central Station */
+const STATION = { x: 1900, y: 1560, w: 200, h: 80, name: 'Rīgas Centrālā Stacija' };
+
+const CITIES = [
+  { name: 'RĪGA', x: 2000, y: 1300, big: true },
+  { name: 'JŪRMALA', x: 700, y: 1250 },
+  { name: 'VENTSPILS', x: 700, y: 620 },
+  { name: 'LIEPĀJA', x: 500, y: 2500 },
+  { name: 'JELGAVA', x: 1800, y: 2230 },
+  { name: 'DAUGAVPILS', x: 3400, y: 2450 },
+  { name: 'RĒZEKNE', x: 3520, y: 1700 },
+  { name: 'VALMIERA', x: 2900, y: 700 },
+  { name: 'CĒSIS', x: 2650, y: 950 },
+  { name: 'KULDĪGA', x: 950, y: 2080 },
+  { name: 'TALSI', x: 1080, y: 1000 },
+  { name: 'TUKUMS', x: 1350, y: 1500 },
+  { name: 'SALDUS', x: 1500, y: 2380 },
+  { name: 'OGRE', x: 2650, y: 2380 },
+];
+
+/* highways: axis-aligned segments, all connected */
+const HIGHWAYS = [
+  { o: 'h', c: 1500, a: 1050, b: 1600 },  /* Riga west - Tukums */
+  { o: 'v', c: 1050, a: 1250, b: 1500 },
+  { o: 'h', c: 1250, a: 330, b: 1600 },   /* Jurmala - Riga */
+  { o: 'v', c: 330, a: 850, b: 1250 },    /* beach road */
+  { o: 'h', c: 850, a: 330, b: 650 },
+  { o: 'v', c: 650, a: 550, b: 2500 },    /* coastal: Ventspils - Jurmala - Kuldiga - Liepaja */
+  { o: 'h', c: 700, a: 650, b: 1080 },    /* Ventspils - Talsi */
+  { o: 'v', c: 1080, a: 700, b: 1250 },   /* Talsi */
+  { o: 'v', c: 950, a: 2080, b: 2500 },   /* Kuldiga */
+  { o: 'h', c: 2080, a: 650, b: 950 },
+  { o: 'h', c: 2500, a: 500, b: 1600 },   /* Liepaja - Saldus - Riga south */
+  { o: 'v', c: 1500, a: 2300, b: 2500 },  /* Saldus */
+  { o: 'h', c: 2300, a: 1500, b: 1800 },  /* Jelgava highway */
+  { o: 'h', c: 2450, a: 1800, b: 3400 },  /* Riga south - Ogre - Daugavpils */
+  { o: 'v', c: 3400, a: 1700, b: 2450 },
+  { o: 'h', c: 1700, a: 3400, b: 3600 },  /* Rezekne */
+  { o: 'h', c: 700, a: 1600, b: 2900 },   /* Riga north - Cesis - Valmiera */
+  { o: 'v', c: 2650, a: 700, b: 950 },    /* Cesis */
+];
+/* Riga street grid */
+const RIGA_V = [1600, 1800, 2200, 2400];
+const RIGA_H = [900, 1100, 1300, 1500];
+const RIGA_H_S = 2100;                    /* Mukusalas iela, left bank */
+
+/* railway routes (polylines), trains ONLY on rails */
+const RAIL_ROUTES = [
+  { name: 'Rīga—Jelgava', pts: [[2000, 1650], [2010, 1900], [2010, 2260], [1830, 2260]] },
+  { name: 'Rīga—Jūrmala—Tukums', pts: [[1900, 1650], [1400, 1620], [760, 1330], [380, 1200]] },
+  { name: 'Rīga—Daugavpils', pts: [[2100, 1650], [2260, 1900], [2260, 2500], [3390, 2500]] },
+  { name: 'Rīga—Valmiera', pts: [[1950, 1560], [1940, 1000], [2300, 820], [2880, 760]] },
+];
+for (const rt of RAIL_ROUTES) {
+  rt.segs = []; rt.len = 0;
+  for (let i = 0; i < rt.pts.length - 1; i++) {
+    const l = dist(rt.pts[i][0], rt.pts[i][1], rt.pts[i + 1][0], rt.pts[i + 1][1]);
+    rt.segs.push(l); rt.len += l;
+  }
+}
+function railPointAt(rt, s) {
+  s = clamp(s, 0, rt.len);
+  for (let i = 0; i < rt.segs.length; i++) {
+    if (s <= rt.segs[i]) {
+      const t = rt.segs[i] > 0 ? s / rt.segs[i] : 0;
+      const a = rt.pts[i], b = rt.pts[i + 1];
+      return { x: lerp(a[0], b[0], t), y: lerp(a[1], b[1], t), ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    }
+    s -= rt.segs[i];
+  }
+  const a = rt.pts[rt.pts.length - 2], b = rt.pts[rt.pts.length - 1];
+  return { x: b[0], y: b[1], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+}
 
 const roads = [], intersections = [], blocks = [], specials = [];
 const buildings = [], parks = [], trees = [];
@@ -145,47 +221,37 @@ const stations = { hospital: [], police: [], fire: [] };
 const DISTRICT_COLORS = {
   old: '#7a6a55', central: '#3d434c', resid: '#4a4d43', indust: '#42464d',
 };
-function districtOf(ci, ri) {
-  if (ri === 5 || ri === 6) return ci >= 6 ? 'indust' : 'resid';
-  if (ci >= 5) return 'indust';
-  if (ri >= 5) return 'resid';
-  return 'central';
-}
 
-const SPECIAL = {
-  '3,1': { t: 'plaza', name: 'Rātslaukums' },
-  '4,1': { t: 'landmark', name: 'Rīgas Doms' },
-  '5,1': { t: 'park', name: 'Vērmanes dārzs' },
-  '6,1': { t: 'park', name: 'Esplanāde' },
-  '5,2': { t: 'landmark', name: 'Nacionālā Opera' },
-  '5,3': { t: 'park', name: 'Bastejkalns', monument: true },
-  '2,3': { t: 'landmark', name: 'Rīgas pils' },
-  '7,5': { t: 'landmark', name: 'Zinātņu Akadēmija', tall: true },
-  '6,6': { t: 'hospital', name: 'Slimnīca' },
-  '1,1': { t: 'hospital', name: 'Ātrā Palīdzība' },
-  '6,7': { t: 'police', name: 'Policija' },
-  '1,3': { t: 'police', name: 'Vecrīgas Policija' },
-  '1,7': { t: 'fire', name: 'Ugunsdzēsība' },
-  '7,3': { t: 'fire', name: 'Dienvidu Ugunsdzēsība' },
-};
+/* named buildings in Riga (explicit rects, all with collision) */
+const RIGA_SPECIALS = [
+  { t: 'station', name: STATION.name, x: STATION.x, y: STATION.y, w: STATION.w, h: STATION.h },
+  { t: 'police', name: 'Vecrīgas Policija', x: 1660, y: 960, w: 80, h: 60, spawn: { x: 1620, y: 990 } },
+  { t: 'landmark', name: 'Rīgas Pils', x: 1650, y: 1660, w: 95, h: 90, col: '#7d6a4f' },
+  { t: 'landmark', name: 'Rīgas Doms', x: 1655, y: 1160, w: 90, h: 80, col: '#6e5b45', tower: true },
+  { t: 'market', name: 'Rīgas Centrāltirgus', x: 2050, y: 1998, w: 90, h: 48, col: '#7a5c43' },
+  { t: 'hospital', name: 'Slimnīca', x: 2260, y: 960, w: 80, h: 70, spawn: { x: 2380, y: 990 } },
+  { t: 'fire', name: 'Ugunsdzēsība', x: 2260, y: 1360, w: 80, h: 60, spawn: { x: 2380, y: 1390 } },
+  { t: 'carshop', name: 'Autoveikals', x: 2000, y: 972, w: 140, h: 70, col: '#4a5160' },
+  { t: 'plaza', name: 'Rātslaukums', x: 1646, y: 1346, w: 108, h: 108 },
+];
 
 const BIZ_DEFS = [
-  { name: 'Maxima X', type: 'shop', ci: 1, ri: 2, price: 1800, income: 120 },
-  { name: 'Rimi Centrs', type: 'shop', ci: 2, ri: 1, price: 2200, income: 150 },
-  { name: 'Narvesen Vecrīga', type: 'shop', ci: 3, ri: 2, price: 1500, income: 100 },
-  { name: 'Old Town Souvenirs', type: 'shop', ci: 4, ri: 2, price: 1600, income: 110 },
-  { name: 'Mūkusalas Veikals', type: 'shop', ci: 5, ri: 5, price: 1400, income: 100 },
-  { name: 'Ķīpsala Shop', type: 'shop', ci: 1, ri: 5, price: 1400, income: 100 },
-  { name: 'Left Bank Market', type: 'shop', ci: 2, ri: 6, price: 1900, income: 130 },
-  { name: 'Maskavas Minimarket', type: 'shop', ci: 7, ri: 6, price: 1600, income: 110 },
-  { name: 'Grīziņkalns Shop', type: 'shop', ci: 3, ri: 6, price: 1500, income: 110 },
-  { name: 'Vecmīlgrāvis Veikals', type: 'shop', ci: 7, ri: 7, price: 1500, income: 110 },
-  { name: 'Swedbank', type: 'bank', ci: 2, ri: 2, price: 7500, income: 500 },
-  { name: 'SEB', type: 'bank', ci: 6, ri: 2, price: 6500, income: 420 },
-  { name: 'Citadele', type: 'bank', ci: 4, ri: 5, price: 6000, income: 380 },
-  { name: 'Luminor', type: 'bank', ci: 5, ri: 6, price: 5500, income: 350 },
-  { name: 'Rīgas Banka', type: 'bank', ci: 4, ri: 7, price: 6500, income: 400 },
-  { name: 'Central Bank', type: 'bank', ci: 7, ri: 1, price: 9000, income: 550 },
+  { name: 'Maxima X', type: 'shop', price: 1800, income: 120, bx: 1860, by: 975, bw: 120, bh: 70 },
+  { name: 'Rimi Centrs', type: 'shop', price: 2200, income: 150, bx: 2260, by: 1160, bw: 90, bh: 74 },
+  { name: 'Narvesen Vecrīga', type: 'shop', price: 1500, income: 100, bx: 1656, by: 760, bw: 90, bh: 74 },
+  { name: 'Old Town Souvenirs', type: 'shop', price: 1600, income: 110, bx: 1900, by: 1160, bw: 110, bh: 60 },
+  { name: 'Mūkusalas Veikals', type: 'shop', price: 1400, income: 100, bx: 1900, by: 2000, bw: 110, bh: 48 },
+  { name: 'Ķīpsala Shop', type: 'shop', price: 1400, income: 100, bx: 1656, by: 1560, bw: 90, bh: 60 },
+  { name: 'Left Bank Market', type: 'shop', price: 1900, income: 130, bx: 700, by: 1330, bw: 110, bh: 60 },
+  { name: 'Maskavas Minimarket', type: 'shop', price: 1600, income: 110, bx: 2260, by: 2000, bw: 90, bh: 48 },
+  { name: 'Grīziņkalns Shop', type: 'shop', price: 1500, income: 110, bx: 2260, by: 760, bw: 90, bh: 74 },
+  { name: 'Vecmīlgrāvis Veikals', type: 'shop', price: 1500, income: 110, bx: 1990, by: 760, bw: 120, bh: 74 },
+  { name: 'Swedbank', type: 'bank', price: 7500, income: 500, bx: 1900, by: 1360, bw: 120, bh: 74 },
+  { name: 'SEB', type: 'bank', price: 6500, income: 420, bx: 2260, by: 1600, bw: 90, bh: 74 },
+  { name: 'Citadele', type: 'bank', price: 6000, income: 380, bx: 2020, by: 1700, bw: 130, bh: 74 },
+  { name: 'Luminor', type: 'bank', price: 5500, income: 350, bx: 1652, by: 2350, bw: 90, bh: 60 },
+  { name: 'Rīgas Banka', type: 'bank', price: 6500, income: 400, bx: 3240, by: 2530, bw: 110, bh: 60 },
+  { name: 'Central Bank', type: 'bank', price: 9000, income: 550, bx: 3452, by: 1770, bw: 110, bh: 60 },
 ];
 const BIZ_STORE_CAP = { shop: 900, bank: 3200 };
 let bizs = [];
@@ -221,7 +287,7 @@ let gameTime = 8 * 60;        // in-game minutes; 1 real sec = 1 game min
 let elapsed = 0;
 let incomeTimer = 0;
 let lastCrime = -999, lastDamage = -999;
-const cam = { x: 1800, y: 1300 };
+const cam = { x: 2000, y: 1500 };
 let war = null;
 let gangTimer = 70;
 let fireTimer = 45;
@@ -265,13 +331,22 @@ function floater(x, y, text, color = '#2ecc71') {
 }
 
 /* ================= world generation ================= */
-function inRiver(x, y) { return y > RIVER.y1 && y < RIVER.y2; }
+function inRiver(x, y) { return x > RIVER.x1 && y > RIVER.y1 && y < RIVER.y2; }
+function inSea(x, y) { return x < SEA_X || (y < GULF.y2 && x > GULF.x1 && x < GULF.x2); }
 function onBridge(x, y) {
   if (!inRiver(x, y)) return false;
   for (const bx of BRIDGES) if (Math.abs(x - bx) < ROAD_HALF + 12) return true;
   return false;
 }
-function riverBlocked(x, y) { return inRiver(x, y) && !onBridge(x, y); }
+function riverBlocked(x, y) { return (inRiver(x, y) && !onBridge(x, y)) || inSea(x, y); }
+function rectHitsRoad(x, y, w, h) {
+  const m = ROAD_HALF + SIDEWALK + 4;
+  for (const r of roads) {
+    if (r.o === 'v') { if (x < r.c + m && x + w > r.c - m && y < r.b + 40 && y + h > r.a - 40) return true; }
+    else { if (y < r.c + m && y + h > r.c - m && x < r.b + 40 && x + w > r.a - 40) return true; }
+  }
+  return false;
+}
 function pointInBuilding(x, y) {
   for (const b of buildings) {
     if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return b;
@@ -293,122 +368,161 @@ function addBuilding(x, y, w, h, color, opt = {}) {
 }
 
 function genCity() {
-  for (const x of VX) {
+  roads.length = 0; intersections.length = 0; blocks.length = 0; specials.length = 0;
+  buildings.length = 0; parks.length = 0; trees.length = 0;
+  stations.hospital.length = 0; stations.police.length = 0; stations.fire.length = 0;
+
+  for (const h of HIGHWAYS) roads.push({ o: h.o, c: h.c, a: h.a, b: h.b, cross: [] });
+  for (const x of RIGA_V) {
     if (BRIDGES.includes(x)) {
-      roads.push({ o: 'v', c: x, a: 230, b: H - 230, cross: HY.slice() });
+      roads.push({ o: 'v', c: x, a: 700, b: 2450, cross: [] });
     } else {
-      roads.push({ o: 'v', c: x, a: 230, b: RIVER.y1 + 20, cross: HY.filter(h => h < 1470) });
-      roads.push({ o: 'v', c: x, a: RIVER.y2 - 20, b: H - 230, cross: HY.filter(h => h > 1730) });
+      roads.push({ o: 'v', c: x, a: 700, b: RIVER.y1 - 20, cross: [] });
+      roads.push({ o: 'v', c: x, a: RIVER.y2 + 20, b: x === 2400 ? 2450 : 2500, cross: [] });
     }
   }
-  for (const y of HY) {
-    roads.push({ o: 'h', c: y, a: 230, b: W - 230, cross: VX.slice() });
-  }
+  for (const y of RIGA_H) roads.push({ o: 'h', c: y, a: 1600, b: 2400, cross: [] });
+  roads.push({ o: 'h', c: RIGA_H_S, a: 1600, b: 2400, cross: [] });
+
   for (const vr of roads) {
     if (vr.o !== 'v') continue;
-    for (const h of vr.cross) intersections.push({ x: vr.c, y: h, off: (vr.c * 13 + h * 7) % 12 });
+    for (const hr of roads) {
+      if (hr.o !== 'h') continue;
+      if (vr.c >= hr.a - 1 && vr.c <= hr.b + 1 && hr.c >= vr.a - 1 && hr.c <= vr.b + 1) {
+        intersections.push({ x: vr.c, y: hr.c, off: (vr.c * 13 + hr.c * 7) % 12 });
+        vr.cross.push(hr.c); hr.cross.push(vr.c);
+      }
+    }
   }
 
   const half = ROAD_HALF + SIDEWALK;
-  for (let ci = 0; ci <= VX.length; ci++) {
-    for (let ri = 0; ri <= HY.length; ri++) {
-      const x1 = ci === 0 ? 60 : VX[ci - 1] + half;
-      const x2 = ci === VX.length ? W - 60 : VX[ci] - half;
-      const y1 = ri === 0 ? 60 : HY[ri - 1] + half;
-      const y2 = ri === HY.length ? H - 60 : HY[ri] - half;
-      if (x2 - x1 < 90 || y2 - y1 < 90) continue;
-      if (y1 < RIVER.y2 && y2 > RIVER.y1) continue;
-      const sp = SPECIAL[ci + ',' + ri];
-      const style = (ci >= 3 && ci <= 4 && ri >= 1 && ri <= 2) ? 'old' : districtOf(ci, ri);
-      const blk = { x1, y1, x2, y2, ci, ri, style, special: sp || null };
-      blocks.push(blk);
-      if (sp) genSpecial(blk, sp);
-      else genBlockBuildings(blk);
+  const pushBlock = (x1, y1, x2, y2, style, noGen) => {
+    if (x2 - x1 < 40 || y2 - y1 < 40) return;
+    const blk = { x1, y1, x2, y2, style, noGen: !!noGen };
+    blocks.push(blk);
+    if (!noGen) genBlockBuildings(blk);
+  };
+  for (let ci = 0; ci < RIGA_V.length - 1; ci++) {
+    const x1 = RIGA_V[ci] + half, x2 = RIGA_V[ci + 1] - half;
+    const col = ci === 0 ? 'old' : 'central';
+    for (let ri = 0; ri < RIGA_H.length - 1; ri++) {
+      pushBlock(x1, RIGA_H[ri] + half, x2, RIGA_H[ri + 1] - half, col === 'old' && ri >= 1 ? 'old' : col);
     }
+    pushBlock(x1, 1500 + half, x2, RIVER.y1 - 40, ci === 1 ? 'central' : 'resid', ci === 1);
+    pushBlock(x1, RIVER.y2 + 46, x2, RIGA_H_S - half, 'resid', true);
   }
+
+  for (const sp of RIGA_SPECIALS) genRigaSpecial(sp);
+
+  parks.push({ x: 1580, y: 1780, w: 860, h: 60, name: 'Daugavas promenāde' });
+  for (let i = 0; i < 16; i++) trees.push({ x: rand(1600, 2420), y: rand(1786, 1838), r: rand(7, 12) });
+
+  for (const city of CITIES) {
+    if (city.big) {
+      specials.push({ t: 'label', x: city.x, y: 880, name: city.name, city: true });
+      continue;
+    }
+    genTown(city);
+  }
+
+  for (let i = 0; i < 260; i++) {
+    const x = rand(60, W - 60), y = rand(60, H - 60);
+    if (x > 1520 && x < 2480 && y > 620 && y < 2200) continue;
+    if (inRiver(x, y) || inSea(x, y)) continue;
+    if (circleHitsBuilding(x, y, 34)) continue;
+    let nearRoad = false;
+    for (const r of roads) {
+      if (r.o === 'v' && Math.abs(x - r.c) < 70 && y > r.a - 40 && y < r.b + 40) { nearRoad = true; break; }
+      if (r.o === 'h' && Math.abs(y - r.c) < 70 && x > r.a - 40 && x < r.b + 40) { nearRoad = true; break; }
+    }
+    if (nearRoad) continue;
+    trees.push({ x, y, r: rand(8, 15) });
+  }
+}
+
+function genTown(city) {
+  const defs = [
+    { name: city.name + ' Stacija', kind: null, col: '#6e5b45' },
+    { name: 'Veikals', kind: 'shop', col: '#3c6b4f' },
+    { name: 'Policija', kind: 'police', col: '#274472' },
+    { name: 'Slimnīca', kind: 'hospital', col: '#dfe6ec' },
+    { name: 'Kafejnīca', kind: null, col: '#8a5a44' },
+    { name: 'Viesnīca', kind: null, col: '#565b63' },
+  ];
+  const offs = [[50, 50], [150, 50], [50, 120], [150, 120], [50, 190], [150, 190]];
+  let placed = 0;
+  for (let i = 0; i < offs.length && placed < 5; i++) {
+    const bw = 84, bh = 52;
+    const bx = city.x + offs[i][0], by = city.y + offs[i][1];
+    if (rectHitsRoad(bx, by, bw, bh)) continue;
+    if (inRiver(bx, by) || inSea(bx, by) || circleHitsBuilding(bx + bw / 2, by + bh / 2, 60)) continue;
+    const d = defs[placed++];
+    const b = addBuilding(bx, by, bw, bh, d.col, { ht: rand(7, 11), name: d.name, kind: d.kind || undefined });
+    if (d.kind === 'police') stations.police.push({ x: bx + bw / 2, y: by, spawn: { x: bx - 40, y: by + bh / 2 } });
+    if (d.kind === 'hospital') stations.hospital.push({ x: bx + bw / 2, y: by, spawn: { x: bx - 40, y: by + bh / 2 } });
+  }
+  specials.push({ t: 'citysign', x: city.x - 70, y: city.y - 80, name: city.name });
+  specials.push({ t: 'label', x: city.x + 40, y: city.y - 30, name: city.name, city: true });
 }
 
 function genBlockBuildings(blk) {
   const { x1, y1, x2, y2, style } = blk;
   const w = x2 - x1, h = y2 - y1;
   if (style === 'old') {
-    const cw = 92, chh = 82;
-    const nx = Math.max(1, Math.floor(w / cw)), ny = Math.max(1, Math.floor(h / chh));
+    const nx = Math.max(1, Math.round(w / 100)), ny = Math.max(1, Math.round(h / 100));
     const oldCols = ['#8a5a44', '#96705a', '#a8825f', '#7d5a50', '#9c8468', '#b0704f'];
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
       const cx = x1 + (w / nx) * i, cy = y1 + (h / ny) * j;
-      const bw = w / nx - rand(6, 18), bh = h / ny - rand(6, 16);
+      const bw = Math.min(w / nx - rand(6, 18), x1 + (w / nx) * (i + 1) - cx - 4);
+      const bh = Math.min(h / ny - rand(6, 16), y1 + (h / ny) * (j + 1) - cy - 4);
       if (bw < 34 || bh < 34) continue;
-      addBuilding(cx + rand(2, 8), cy + rand(2, 8), bw, bh, pick(oldCols), { ht: rand(8, 15) });
+      addBuilding(cx + rand(2, 6), cy + rand(2, 6), bw, bh, pick(oldCols), { ht: rand(8, 15) });
     }
   } else {
     const base = { central: '#4a5160', resid: '#5c6052', indust: '#50555c' }[style] || '#4a5160';
-    const nx = Math.max(1, Math.min(3, Math.floor(w / 150)));
-    const ny = Math.max(1, Math.min(2, Math.floor(h / 160)));
+    const nx = clamp(Math.round(w / 170), 1, 4), ny = clamp(Math.round(h / 150), 1, 3);
     const cols = [base, '#454b58', '#3f4552', '#565b63'];
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
       const cw = w / nx, chh = h / ny;
       const pad = rand(5, 14);
-      addBuilding(x1 + cw * i + pad, y1 + chh * j + pad, cw - pad * 2, chh - pad * 2, pick(cols), { ht: rand(6, 14) });
+      const bw = Math.min(cw - pad * 2, 230), bh = Math.min(chh - pad * 2, 170);
+      if (bw < 34 || bh < 34) continue;
+      addBuilding(x1 + cw * i + (cw - bw) / 2, y1 + chh * j + (chh - bh) / 2, bw, bh, pick(cols), { ht: rand(6, 14) });
     }
   }
 }
 
-function genSpecial(blk, sp) {
-  const { x1, y1, x2, y2 } = blk;
-  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-  if (sp.t === 'park') {
-    parks.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, name: sp.name });
-    for (let i = 0; i < 14; i++) {
-      trees.push({ x: rand(x1 + 20, x2 - 20), y: rand(y1 + 20, y2 - 20), r: rand(9, 16) });
-    }
-    if (sp.monument) specials.push({ t: 'monument', x: cx, y: y1 + 60 });
-    specials.push({ t: 'label', x: cx, y: (y1 + y2) / 2, name: sp.name, park: true });
-    return;
+function clearRectBuildings(x, y, w, h) {
+  for (let i = buildings.length - 1; i >= 0; i--) {
+    const ob = buildings[i];
+    if (ob.x < x + w && ob.x + ob.w > x && ob.y < y + h && ob.y + ob.h > y) buildings.splice(i, 1);
   }
+}
+function genRigaSpecial(sp) {
   if (sp.t === 'plaza') {
-    specials.push({ t: 'plaza', x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
-    specials.push({ t: 'label', x: cx, y: y2 - 14, name: sp.name });
-    addBuilding(x1 + 20, y1 + 16, (x2 - x1) * 0.62, 64, '#6d1a1a', { ht: 14, name: 'Melngalvju nams', landmark: true });
+    clearRectBuildings(sp.x, sp.y, sp.w, sp.h);
+    specials.push({ t: 'plaza', x: sp.x, y: sp.y, w: sp.w, h: sp.h });
+    specials.push({ t: 'label', x: sp.x + sp.w / 2, y: sp.y + sp.h / 2, name: sp.name });
+    addBuilding(sp.x + 18, sp.y + 16, sp.w * 0.55, 56, '#6d1a1a', { ht: 14, name: 'Melngalvju nams', landmark: true });
     return;
   }
-  if (sp.t === 'hospital') {
-    addBuilding(x1 + 30, y1 + 30, (x2 - x1) - 60, (y2 - y1) * 0.62, '#dfe6ec', { ht: 16, name: sp.name, kind: 'hospital' });
-    stations.hospital.push({ x: cx, y: y1 + 40, spawn: { x: x1 - 46, y: y1 + 60 } });
-    return;
-  }
-  if (sp.t === 'police') {
-    addBuilding(x1 + 30, y1 + 30, (x2 - x1) - 60, (y2 - y1) * 0.55, '#274472', { ht: 13, name: sp.name, kind: 'police' });
-    stations.police.push({ x: cx, y: y1 + 40, spawn: { x: x1 - 46, y: y1 + 60 } });
-    return;
-  }
-  if (sp.t === 'fire') {
-    addBuilding(x1 + 30, y1 + 30, (x2 - x1) - 60, (y2 - y1) * 0.55, '#8e2b25', { ht: 13, name: sp.name, kind: 'fire' });
-    stations.fire.push({ x: cx, y: y1 + 40, spawn: { x: x1 - 46, y: y1 + 60 } });
-    return;
-  }
-  if (sp.t === 'landmark') {
-    if (sp.name === 'Rīgas Doms') {
-      addBuilding(x1 + 40, y1 + 40, (x2 - x1) - 80, (y2 - y1) - 70, '#6e5b45', { ht: 20, name: sp.name, landmark: true, tower: true });
-    } else if (sp.name === 'Rīgas pils') {
-      addBuilding(x1 + 30, y1 + 30, (x2 - x1) - 60, (y2 - y1) - 50, '#7d6a4f', { ht: 15, name: sp.name, landmark: true });
-    } else if (sp.tall) {
-      addBuilding(x1 + 60, y1 + 40, (x2 - x1) - 120, (y2 - y1) - 60, '#4b4f58', { ht: 30, name: sp.name, landmark: true, tall: true });
-    } else {
-      addBuilding(x1 + 50, y1 + 40, (x2 - x1) - 100, (y2 - y1) - 70, '#8a7a62', { ht: 14, name: sp.name, landmark: true });
-    }
-    specials.push({ t: 'label', x: cx, y: y2 - 8, name: sp.name });
-  }
+  clearRectBuildings(sp.x, sp.y, sp.w, sp.h);
+  const col = sp.col || { hospital: '#dfe6ec', police: '#274472', fire: '#8e2b25' }[sp.t] || '#8a7a62';
+  addBuilding(sp.x, sp.y, sp.w, sp.h, col, {
+    ht: sp.t === 'station' ? 16 : 13, name: sp.name, landmark: sp.t === 'landmark',
+    tower: !!sp.tower, kind: ['hospital', 'police', 'fire', 'station'].includes(sp.t) ? sp.t : undefined,
+  });
+  if (sp.t === 'hospital') stations.hospital.push({ x: sp.x + sp.w / 2, y: sp.y, spawn: sp.spawn });
+  if (sp.t === 'police') stations.police.push({ x: sp.x + sp.w / 2, y: sp.y, spawn: sp.spawn });
+  if (sp.t === 'fire') stations.fire.push({ x: sp.x + sp.w / 2, y: sp.y, spawn: sp.spawn });
+  if (sp.t !== 'station' && sp.t !== 'plaza') specials.push({ t: 'label', x: sp.x + sp.w / 2, y: sp.y - 8, name: sp.name });
 }
 
 function genBusinesses() {
   bizs = [];
   for (const d of BIZ_DEFS) {
-    const blk = blocks.find(b => b.ci === d.ci && b.ri === d.ri);
-    if (!blk) continue;
-    const w = 130, h = 74;
-    const bx = clamp((blk.x1 + blk.x2) / 2 - w / 2, blk.x1, blk.x2 - w);
-    const by = blk.y2 - h - 4;
+    const w = d.bw || 130, h = d.bh || 74;
+    const bx = d.bx, by = d.by;
     for (let i = buildings.length - 1; i >= 0; i--) {
       const ob = buildings[i];
       if (ob.biz) continue;
@@ -481,11 +595,12 @@ function vehDims(type) {
 }
 const TRAIN_CFG = TRANSPORT_CONFIG.train;
 const TRAIN_WAGON_SPACING = 6;
-const RAIL_Y = 3100;
-function spawnTrain() {
-  const wl = TRAIN_CFG.wagonLength;
-  const total = TRAIN_CFG.wagons * (wl + TRAIN_WAGON_SPACING);
-  trains.push({ x: -total - rand(0, 1200), y: RAIL_Y, dir: 1, speed: 150, total });
+function spawnTrains() {
+  trains.length = 0;
+  const total = TRAIN_CFG.wagons * (TRAIN_CFG.wagonLength + TRAIN_WAGON_SPACING);
+  RAIL_ROUTES.forEach((rt, ri) => {
+    trains.push({ route: ri, s: rand(total + 40, Math.max(total + 60, rt.len - total - 40)), dir: Math.random() < 0.5 ? 1 : -1, speed: 150, total });
+  });
 }
 
 function makeVehicle(type, x, y, angle, driver) {
@@ -526,13 +641,15 @@ function spawnTraffic() {
   v.angle = seg.o === 'v' ? (sign > 0 ? Math.PI / 2 : -Math.PI / 2) : (sign > 0 ? 0 : Math.PI);
 }
 function spawnParked() {
+  const spawnCars = ['sedan', 'hatchback', 'cabrio', 'jeep', 'truck', 'taxi', 'moto', 'sedan'];
+  spawnCars.forEach((tp, i) => makeVehicle(tp, 1780 + i * 56, 1540, 0, 'parked'));
   for (let i = 0; i < 34; i++) {
     const seg = pick(roads);
     const side = Math.random() < 0.5 ? 1 : -1;
     const lane = seg.c + side * (ROAD_HALF - 8);
     const m = rand(seg.a + 80, seg.b - 80);
     const x = seg.o === 'v' ? lane : m, y = seg.o === 'v' ? m : lane;
-    if (riverBlocked(x, y)) continue;
+    if (riverBlocked(x, y) || dist(x, y, SPAWN.x, SPAWN.y) < 320) continue;
     let ok = true;
     for (const v of vehicles) if (dist(v.x, v.y, x, y) < 70) { ok = false; break; }
     if (!ok) continue;
@@ -559,11 +676,20 @@ function spawnPed(x, y) {
   peds.push(p);
 }
 function spawnPeds() {
-  for (let i = 0; i < 70; i++) spawnPed();
+  for (let i = 0; i < 80; i++) spawnPed();
+}
+function nearestSegs(x, y, n) {
+  const scored = roads.map(s => {
+    const d = s.o === 'v'
+      ? Math.hypot(Math.abs(x - s.c), clamp(y, s.a, s.b) - y)
+      : Math.hypot(Math.abs(y - s.c), clamp(x, s.a, s.b) - x);
+    return { s, d };
+  }).sort((a, b) => a.d - b.d);
+  return scored.slice(0, n).map(e => e.s);
 }
 function sidewalkPoint(nearX, nearY, maxR) {
-  for (let i = 0; i < 8; i++) {
-    const seg = pick(roads);
+  for (let i = 0; i < 10; i++) {
+    const seg = (i < 7 && nearX != null) ? pick(nearestSegs(nearX, nearY, 4)) : pick(roads);
     const side = Math.random() < 0.5 ? 1 : -1;
     const lane = seg.c + side * (ROAD_HALF + SIDEWALK / 2);
     const m = rand(seg.a + 30, seg.b - 30);
@@ -628,6 +754,7 @@ function updateTrafficCar(v, dt) {
   if (v.speed < 0) v.speed = 0;
 
   const nm = m + v.sign * v.speed * dt;
+  if (nm < v.seg.a - 24 || nm > v.seg.b + 24) { respawnTrafficCar(v); return; }
   if (v.axis === 'v') { v.x = v.lane; v.y = nm; }
   else { v.x = nm; v.y = v.lane; }
   const ta = v.axis === 'v' ? (v.sign > 0 ? Math.PI / 2 : -Math.PI / 2) : (v.sign > 0 ? 0 : Math.PI);
@@ -687,7 +814,7 @@ function nearestBridgePoint(x, y) {
     const d = Math.abs(x - bx);
     if (d < bd) { bd = d; best = bx; }
   }
-  return { x: best, y: y < 1600 ? RIVER.y1 - 50 : RIVER.y2 + 50 };
+  return { x: best, y: y < (RIVER.y1 + RIVER.y2) / 2 ? RIVER.y1 - 50 : RIVER.y2 + 50 };
 }
 
 function steerFree(v, tx, ty, dt, maxSp, arriveR = 30) {
