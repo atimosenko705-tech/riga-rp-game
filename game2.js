@@ -41,7 +41,6 @@ function diePlayer() {
     else { player.x = SPAWN.x; player.y = SPAWN.y; }
     player.hp = player.maxHp; player.ap = 0; player.wanted = 0; player.dead = false;
     if (war) failWar(war.mode === 'gangAttack' ? '' : 'You died — attack failed.');
-    if (twar) failTerrWar(twar.defense ? '' : 'You died — capture failed.');
   }, 1800);
 }
 function arrestPlayer() {
@@ -128,21 +127,8 @@ function updateBullets(dt) {
         if (!dead) for (const g of gangsters) {
           if (dist(g.x, g.y, nx, ny) < 13) { g.hp -= b.dmg; dead = true; if (g.hp <= 0) removeGangster(g); break; }
         }
-      } else if (b.owner === 'ally') {
-        for (const g of gangsters) {
-          if (dist(g.x, g.y, nx, ny) < 13) { g.hp -= b.dmg; dead = true; if (g.hp <= 0) removeGangster(g); break; }
-        }
-      } else if (b.owner === 'gang') {
-        for (const a of allies) {
-          if (dist(a.x, a.y, nx, ny) < 13) {
-            a.hp -= b.dmg; dead = true;
-            if (a.hp <= 0) { const ai = allies.indexOf(a); if (ai >= 0) allies.splice(ai, 1); }
-            break;
-          }
-        }
-        if (!dead && !player.dead && dist(player.x, player.y, nx, ny) < 13) { damagePlayer(b.dmg, 'Shot by a gangster!'); dead = true; }
       } else if (!player.dead && dist(player.x, player.y, nx, ny) < 13) {
-        damagePlayer(b.dmg, 'Shot by police!');
+        damagePlayer(b.dmg, b.owner === 'gang' ? 'Shot by a gangster!' : 'Shot by police!');
         dead = true;
       }
     }
@@ -461,12 +447,6 @@ function tryEnterExit() {
       if (typeof renderEstateMenu === 'function') renderEstateMenu(es);
       return;
     }
-    const jc = nearJobCenter();
-    if (jc) {
-      openPanel('jobPanel');
-      if (typeof renderJobs === 'function') renderJobs();
-      return;
-    }
   }
   if (best) {
     if (best.driver === 'ai') {
@@ -483,10 +463,6 @@ function tryEnterExit() {
     $('btnCar').textContent = '🚪'; $('btnHorn').classList.remove('hidden'); $('btnRun').textContent = 'BRK';
     addLog('Entered ' + best.type.toUpperCase(), '#7ef9ff');
   }
-}
-function nearJobCenter(r = 130) {
-  if (!JOB_CENTER || !JOB_CENTER.zone) return null;
-  return dist(player.x, player.y, JOB_CENTER.zone.x, JOB_CENTER.zone.y) <= r ? JOB_CENTER : null;
 }
 function honk() {
   if (!player.car) return;
@@ -743,17 +719,6 @@ function playerIncomePerMin() {
 }
 function incomeTick() {
   const mul = player.job === 'biz' ? 1.25 : 1;
-  const jb = JOB_BY_ID(player.job);
-  if (jb && jb.salary > 0) {
-    player.wallet += jb.salary;
-    floater(player.x, player.y - 42, '+$' + jb.salary + ' ' + jb.name + ' Salary', '#2ecc71');
-    sfx.cash();
-  }
-  for (const t of TERRITORIES) {
-    if (t.owner !== 'player') continue;
-    player.wallet += t.income;
-    floater(t.x, t.y - 40, '+$' + t.income + ' ' + t.name + ' Income (hourly)', '#e67e22');
-  }
   for (const b of bizs) {
     if (b.owner === null || b.stopped) continue;
     if (b.owner === 'player') {
@@ -767,10 +732,8 @@ function incomeTick() {
 }
 function captureAction() {
   if (state !== 'play' || player.dead || menuOpen) return;
-  const terr = nearbyTerritory(130);
   const b = nearbyBiz();
-  if (terr && (!b || dist(player.x, player.y, terr.x, terr.y) < dist(player.x, player.y, b.x, b.y))) { captureTerritory(terr); return; }
-  if (!b) { toast('Stand near a shop, bank or territory to capture it'); return; }
+  if (!b) { toast('Stand near a shop or bank to capture it'); return; }
   if (war && war.biz === b) { toast('Battle already in progress here!'); return; }
   if (b.owner === 'player') { openBizMenu(b); return; }
   if (b.owner === null) {
@@ -813,289 +776,6 @@ function robAction() {
   addLog('💰 You robbed ' + b.name + ' for ' + fmt$(take) + '!', '#f1c40f');
   toast('💰 You robbed everything! No more % income from this business until you recapture it.');
   floater(b.x, b.y - 34, 'ROBBED +$' + take, '#f1c40f');
-}
-
-/* ================= territory capture + wars (Step 6) ================= */
-let twar = null;
-function nearbyTerritory(r = 130) {
-  let best = null, bd = r;
-  for (const t of TERRITORIES) {
-    const d = dist(player.x, player.y, t.x, t.y);
-    if (d < bd) { bd = d; best = t; }
-  }
-  return best;
-}
-function territoryCapturePrice(t) { return 800 + t.income * 3; }
-function captureTerritory(t) {
-  if (state !== 'play' || player.dead || menuOpen) return;
-  if (twar) { toast('A territory battle is already happening!'); return; }
-  if (t.owner === 'player') { toast(t.name + ' is already yours.'); return; }
-  if (typeof t.owner === 'number' && war) { toast('A battle is already happening elsewhere!'); return; }
-  const price = territoryCapturePrice(t);
-  if (player.wallet < price) { toast('Not enough money! Need ' + fmt$(price)); return; }
-  player.wallet -= price;
-  startTerrWar(t, typeof t.owner === 'number' ? t.owner : randi(0, GANGS.length - 1), false);
-}
-function spawnAllies(t) {
-  allies.length = 0;
-  if (!player.group || !player.groupBots || !player.groupBots.length) return;
-  for (let i = 0; i < player.groupBots.length; i++) {
-    const a = rand(0, TAU);
-    allies.push({
-      x: t.x + Math.cos(a) * rand(40, 90), y: t.y + Math.sin(a) * rand(40, 90),
-      hp: 90 + level() * 8, angle: 0, shootT: rand(0.6, 1.6),
-      name: player.groupBots[i], color: player.group.color,
-    });
-  }
-}
-function spawnTerrAttackers(t, gangId) {
-  for (let i = 0; i < 3 + Math.min(3, level()); i++) {
-    const a = rand(0, TAU);
-    gangsters.push({
-      x: t.x + Math.cos(a) * rand(40, 110), y: t.y + Math.sin(a) * rand(40, 110),
-      hp: 85 + level() * 6, angle: 0, shootT: rand(0.5, 1.5),
-      home: { x: t.x, y: t.y }, color: GANGS[gangId].color, terr: true,
-    });
-  }
-}
-function startTerrWar(t, gangId, defense) {
-  twar = { ter: t, prevOwner: t.owner, defense: !!defense, gang: gangId, t: defense ? 90 : 120 };
-  spawnTerrAttackers(t, gangId);
-  if (!defense) spawnAllies(t);
-  if (defense) {
-    showBanner('\u26a0 YOUR TERRITORY UNDER ATTACK! \u26a0<br>' + GANGS[gangId].name + ' is attacking ' + t.name + '. Defend it!');
-    addLog('\u26a0 ' + GANGS[gangId].name + ' attacks your territory ' + t.name + '!', '#ff6b6b');
-    beep(300, 0.4, 'sawtooth', 0.08, 200);
-  } else {
-    showBanner('\u2694 CAPTURING ' + t.name.toUpperCase() + ' \u2694<br>Defeat all ' + GANGS[gangId].name + ' defenders!');
-    addLog('\u2694 You are capturing ' + t.name + ' from ' + GANGS[gangId].name + '.', '#ffd32a');
-  }
-}
-function startTerrDefense(t, gangId) { startTerrWar(t, gangId, true); }
-function failTerrWar(msg) {
-  if (!twar) return;
-  const t = twar.ter;
-  if (twar.defense) {
-    t.owner = twar.gang;
-    addLog('\ud83d\udc80 You LOST territory ' + t.name + ' to ' + GANGS[twar.gang].name + '!', '#ff6b6b');
-    toast('\ud83d\udc80 You lost ' + t.name + ' to ' + GANGS[twar.gang].name + '!');
-  } else {
-    t.owner = twar.prevOwner;
-    addLog('\ud83d\udc80 Capture of ' + t.name + ' failed.', '#ff6b6b');
-    toast('\ud83d\udc80 ' + (msg || 'Capture failed.'));
-  }
-  hideBanner();
-  for (let i = gangsters.length - 1; i >= 0; i--) if (gangsters[i].terr) gangsters.splice(i, 1);
-  allies.length = 0;
-  twar = null;
-}
-function resolveTerrWar(playerWon) {
-  if (!twar) return;
-  const t = twar.ter;
-  if (twar.defense) {
-    if (playerWon) {
-      const reward = 250 + Math.round(t.income * 0.8);
-      player.wallet += reward;
-      addXp(90);
-      sfx.cash();
-      addLog('\ud83d\udee1 Territory ' + t.name + ' defended! +' + fmt$(reward), '#2ecc71');
-      toast('\ud83d\udee1 ' + t.name + ' defended! +' + fmt$(reward));
-      floater(t.x, t.y - 40, 'DEFENDED +$' + reward, '#2ecc71');
-    } else { failTerrWar(); return; }
-  } else if (playerWon) {
-    t.owner = 'player';
-    addXp(130);
-    sfx.cash();
-    addLog('\u2694 You captured territory ' + t.name + ' from ' + GANGS[twar.gang].name + '! Income +$' + t.income + '/hour.', '#2ecc71');
-    toast('\u2694 ' + t.name + ' captured! Income +$' + t.income + '/hour');
-    floater(t.x, t.y - 40, 'TERRITORY CAPTURED!', '#2ecc71');
-  }
-  hideBanner();
-  allies.length = 0;
-  twar = null;
-}
-function updateTerrWar(dt) {
-  if (!twar) return;
-  twar.t -= dt;
-  const t = twar.ter;
-  const remaining = gangsters.filter(g => g.terr).length;
-  if (remaining === 0) { resolveTerrWar(true); return; }
-  if (twar.t <= 0) { resolveTerrWar(false); return; }
-  if (twar.defense) {
-    ui.bannerText.innerHTML = '\u26a0 <b>' + t.name + '</b> UNDER ATTACK by ' + GANGS[twar.gang].name + ' \u2014 ' + Math.ceil(twar.t) + 's \u2014 ' + remaining + ' attackers left!';
-  } else {
-    ui.bannerText.innerHTML = '\u2694 Capturing <b>' + t.name + '</b> \u2014 defeat all defenders! ' + remaining + ' left, ' + Math.ceil(twar.t) + 's';
-  }
-}
-function updateAllies(dt) {
-  for (const a of allies) {
-    let best = null, bd = 260;
-    for (const g of gangsters) {
-      const d = dist(a.x, a.y, g.x, g.y);
-      if (d < bd) { bd = d; best = g; }
-    }
-    if (best) {
-      a.angle = Math.atan2(best.y - a.y, best.x - a.x);
-      if (bd > 120) { a.x += Math.cos(a.angle) * 60 * dt; a.y += Math.sin(a.angle) * 60 * dt; }
-      a.shootT -= dt;
-      if (a.shootT <= 0) {
-        a.shootT = rand(0.7, 1.4);
-        bullets.push({ x: a.x, y: a.y, vx: Math.cos(a.angle) * 320, vy: Math.sin(a.angle) * 320, life: 0.9, dmg: 11, owner: 'ally' });
-        beep(1400, 0.03, 'square', 0.015);
-      }
-    }
-  }
-}
-
-/* ================= market / sell / transfer (Step 6) ================= */
-function catalogPrice(type) {
-  const c = CAR_CATALOG.find(k => k.type === type);
-  return c ? c.price : 2000;
-}
-function sellCarToShop(gid) {
-  const e = player.garage[gid];
-  if (!e) return false;
-  const price = Math.round(catalogPrice(e.type) * 0.6);
-  player.garage[gid] = null;
-  const vi = vehicles.findIndex(v => v.gid === gid);
-  if (vi >= 0) vehicles.splice(vi, 1);
-  player.wallet += price;
-  sfx.cash();
-  addLog('\ud83d\udcb0 Sold car to the shop for ' + fmt$(price) + '.', '#2ecc71');
-  toast('Car sold to shop: +' + fmt$(price));
-  return true;
-}
-function paySeller(nick, amount) {
-  const us = loadUsers();
-  if (!us || !us[nick] || !us[nick].save) return false;
-  us[nick].save.wallet = (us[nick].save.wallet || 0) + amount;
-  saveUsers(us);
-  return true;
-}
-function listCarOnMarket(gid, price) {
-  const e = player.garage[gid];
-  if (!e) return null;
-  const p = Math.max(100, Math.round(price || catalogPrice(e.type) * 0.8));
-  const lid = 'c' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-  const l = { id: lid, kind: 'car', type: e.type, tune: e.tune || null, price: p, seller: player.nickname, name: e.name || e.type };
-  marketListings().push(l);
-  marketSaveListings(marketListings());
-  player.garage[gid] = null;
-  const vi = vehicles.findIndex(v => v.gid === gid);
-  if (vi >= 0) vehicles.splice(vi, 1);
-  addLog('\ud83d\udce2 Ad created: sell ' + (e.name || e.type) + ' for ' + fmt$(p) + '.', '#f1c40f');
-  toast('Car listed on market: ' + fmt$(p));
-  if (typeof marketBroadcast === 'function') { try { marketBroadcast(l); } catch (err) {} }
-  return l;
-}
-function listEstateOnMarket(id, price) {
-  const sp = ESTATE_SPOTS.find(s => s.id === id);
-  if (!sp || !player.estates.includes(id)) return null;
-  const p = Math.max(500, Math.round(price || sp.price * 0.8));
-  const lid = 'h' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-  const l = { id: lid, kind: 'house', estate: id, name: sp.name, price: p, seller: player.nickname };
-  marketListings().push(l);
-  marketSaveListings(marketListings());
-  player.estates.splice(player.estates.indexOf(id), 1);
-  for (const e of player.garage) {
-    if (e && e.where === 'garage') {
-      e.where = 'map';
-      if (sp.door) e.pos = { x: Math.round(sp.door.x), y: Math.round(sp.door.y) };
-    }
-  }
-  addLog('\ud83c\udfe0 ' + sp.name + ' listed on market for ' + fmt$(p) + '.', '#f1c40f');
-  toast('House listed on market: ' + fmt$(p));
-  if (typeof marketBroadcast === 'function') { try { marketBroadcast(l); } catch (err) {} }
-  return l;
-}
-function buyMarketListing(lid) {
-  const l = marketListings().find(x => x.id === lid);
-  if (!l) { toast('Ad no longer available.'); return false; }
-  if (l.seller === player.nickname) { toast('This is your own ad \u2014 use Cancel.'); return false; }
-  if (player.wallet < l.price) { toast('Not enough money! Need ' + fmt$(l.price)); return false; }
-  if (l.kind === 'car') {
-    const inGarage = carsInGarage() < garageCapacity();
-    player.garage.push({ type: l.type, tune: l.tune || defaultTune(), fuel: 100, cond: 100, where: inGarage ? 'garage' : 'map', pos: inGarage ? null : { x: Math.round(player.x) + 40, y: Math.round(player.y) } });
-    if (!inGarage) {
-      const idx = player.garage.length - 1;
-      spawnOwnedCar(idx, { x: player.x, y: player.y });
-      toast('No garage slot \u2014 the car is parked next to you.');
-    }
-  } else {
-    if (player.estates.includes(l.estate)) { toast('You already own this estate.'); return false; }
-    player.estates.push(l.estate);
-  }
-  player.wallet -= l.price;
-  paySeller(l.seller, l.price);
-  marketListings().splice(marketListings().indexOf(l), 1);
-  marketSaveListings(marketListings());
-  sfx.cash();
-  addLog('\ud83d\udcb0 Bought from market: ' + l.name + ' for ' + fmt$(l.price) + '.', '#2ecc71');
-  toast('Purchased: ' + l.name + ' for ' + fmt$(l.price));
-  if (typeof marketBroadcastRemoved === 'function') { try { marketBroadcastRemoved(l); } catch (err) {} }
-  return true;
-}
-function cancelMarketListing(lid) {
-  const l = marketListings().find(x => x.id === lid);
-  if (!l || l.seller !== player.nickname) { toast('Not your ad.'); return false; }
-  if (l.kind === 'car') {
-    player.garage.push({ type: l.type, tune: l.tune || defaultTune(), fuel: 100, cond: 100, where: 'garage', pos: null });
-  } else {
-    player.estates.push(l.estate);
-  }
-  marketListings().splice(marketListings().indexOf(l), 1);
-  marketSaveListings(marketListings());
-  toast('Ad cancelled \u2014 item returned to you.');
-  if (typeof marketBroadcastRemoved === 'function') { try { marketBroadcastRemoved(l); } catch (err) {} }
-  return true;
-}
-function transferMoney(nick, amount) {
-  amount = Math.floor(amount);
-  if (!nick || nick === player.nickname) { toast('Invalid transfer.'); return false; }
-  const us = loadUsers();
-  if (!us || !us[nick]) { toast('No registered player with that nickname.'); return false; }
-  if (!amount || amount <= 0 || player.wallet < amount) { toast('Invalid amount.'); return false; }
-  player.wallet -= amount;
-  us[nick].save.wallet = (us[nick].save.wallet || 0) + amount;
-  saveUsers(us);
-  addLog('\ud83d\udcb8 Sent ' + fmt$(amount) + ' to ' + nick + '.', '#2ecc71');
-  toast('Sent ' + fmt$(amount) + ' to ' + nick + '.');
-  return true;
-}
-
-/* ================= groups (Step 6) ================= */
-const GROUP_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22', '#1abc9c', '#ff6b9d'];
-function createGroup(name, color) {
-  if (player.group) { toast('You are already in a group: ' + player.group.name); return false; }
-  name = (name || '').trim().slice(0, 18);
-  if (!name) { toast('Enter a group name.'); return false; }
-  if (player.wallet < 1000) { toast('Creating a group costs ' + fmt$(1000) + '.'); return false; }
-  player.wallet -= 1000;
-  player.group = { name, color: color || GROUP_COLORS[0] };
-  player.groupBots = [];
-  addLog('\ud83d\udc65 Group created: ' + name + '!', '#2ecc71');
-  toast('Group created: ' + name);
-  return true;
-}
-function leaveGroup() {
-  if (!player.group) { toast('You are not in a group.'); return false; }
-  addLog('\ud83d\udc65 You left group ' + player.group.name + '.', '#ff6b6b');
-  player.group = null;
-  player.groupBots = [];
-  allies.length = 0;
-  return true;
-}
-function inviteGroupBot() {
-  if (!player.group) { toast('Create a group first.'); return false; }
-  if (player.groupBots.length >= 3) { toast('Group is full (3 members).'); return false; }
-  if (player.wallet < 500) { toast('Inviting a member costs ' + fmt$(500) + '.'); return false; }
-  player.wallet -= 500;
-  const used = new Set(player.groupBots);
-  const pool = (typeof BOT_NAMES !== 'undefined' ? BOT_NAMES : []).filter(n => !used.has(n));
-  const n = pool.length ? pick(pool) : 'Member ' + (player.groupBots.length + 1);
-  player.groupBots.push(n);
-  toast(n + ' joined ' + player.group.name + '!');
-  return true;
 }
 
 function startWar(b, gangId, mode) {
@@ -1184,15 +864,10 @@ function updateGangs(dt) {
   gangTimer -= dt;
   if (gangTimer > 0) return;
   gangTimer = rand(110, 190);
-  if (war || twar) return;
+  if (war) return;
   const playerBiz = playerOwnedBizs();
   if (playerBiz.length && Math.random() < 0.7) {
     startWar(pick(playerBiz), randi(0, GANGS.length - 1), 'gangAttack');
-    return;
-  }
-  const playerTerr = playerTerritories();
-  if (playerTerr.length && Math.random() < 0.45) {
-    startTerrDefense(pick(playerTerr), randi(0, GANGS.length - 1));
     return;
   }
   const free = bizs.filter(b => b.owner === null);
@@ -1207,70 +882,6 @@ function updateGangs(dt) {
     if (g2 === b.owner) g2 = (g2 + 1) % GANGS.length;
     addLog(GANGS[g2].name + ' took ' + b.name + ' from ' + GANGS[b.owner].name + '.', '#9b59b6');
     b.owner = g2;
-  }
-}
-
-/* ================= driver jobs (Step 6) ================= */
-let driveJob = null;
-let trainPayCd = 0;
-function driveJobVehicleOk() {
-  const c = player.car;
-  if (!c) return false;
-  if (player.job === 'busdriver') return c.type === 'bus' || c.type === 'trolleybus';
-  if (player.job === 'trucker') return c.type === 'truck';
-  return false;
-}
-function newDriveJob() {
-  const far = CITIES.filter(c => dist(player.x, player.y, c.x, c.y) > 900);
-  const c = far.length ? pick(far) : pick(CITIES);
-  driveJob = { x: c.x, y: c.y, name: c.name };
-  addLog('\ud83d\ude9b ' + (player.job === 'trucker' ? 'Cargo order: deliver to ' : 'Route order: drive to ') + c.name + '!', '#f1c40f');
-  toast((player.job === 'trucker' ? 'Cargo delivery: ' : 'Bus route: ') + c.name);
-}
-function updateDriveJobs(dt) {
-  if (driveJob) {
-    trainPayCd = 0;
-    if (!driveJobVehicleOk()) { driveJob = null; return; }
-    const d = dist(player.x, player.y, driveJob.x, driveJob.y);
-    if (d < 160 && Math.abs(player.car.speed) < 15) {
-      const base = dist(SPAWN.x, SPAWN.y, driveJob.x, driveJob.y);
-      const pay = Math.round((player.job === 'trucker' ? 200 : 100) + base * (player.job === 'trucker' ? 0.14 : 0.09));
-      player.wallet += pay;
-      addXp(60);
-      sfx.cash();
-      addLog('\ud83d\udcb0 Delivery to ' + driveJob.name + ' complete! +' + fmt$(pay), '#2ecc71');
-      toast('\ud83d\udcb0 Delivered to ' + driveJob.name + '! +' + fmt$(pay));
-      floater(player.x, player.y - 44, '+$' + pay + ' DELIVERY', '#2ecc71');
-      driveJob = null;
-      newDriveJob();
-    }
-    return;
-  }
-  if ((player.job === 'busdriver' || player.job === 'trucker') && driveJobVehicleOk()) newDriveJob();
-  if (player.job === 'tramdriver' && player.tram && player.tram.justStopped) {
-    player.tram.justStopped = false;
-    player.wallet += 40;
-    sfx.cash();
-    floater(player.x, player.y - 40, '+$40 TRAM STOP', '#7ef9ff');
-  }
-  if (player.job === 'traindriver') {
-    trainPayCd -= dt;
-    if (trainPayCd <= 0) {
-      for (const tr of trains) {
-        const rt = RAIL_ROUTES[tr.route];
-        if (!rt) continue;
-        const p = railPointAt(rt, tr.s);
-        if (dist(player.x, player.y, p.x, p.y) < 130) {
-          trainPayCd = 30;
-          player.wallet += 130;
-          addXp(30);
-          sfx.cash();
-          addLog('\ud83d\ude82 Train conductor pay +$130', '#2ecc71');
-          floater(player.x, player.y - 40, '+$130 TRAIN PAY', '#2ecc71');
-          break;
-        }
-      }
-    }
   }
 }
 
@@ -1418,7 +1029,7 @@ function updateTrams(dt) {
       const d = ((st.s - tm.s) % rt.len + rt.len) % rt.len;
       if (d < 90) target = Math.min(target, Math.max(9, d * 1.5));
       if (target * dt >= d) {
-        tm.s = st.s; tm.speed = 0; tm.stopT = 5; tm.justStopped = true;
+        tm.s = st.s; tm.speed = 0; tm.stopT = 5;
         floater(tm.wagons[0].x, tm.wagons[0].y - 30, '\ud83d\udeaa ' + st.name, '#ffd23f');
         if (tm.driver === 'player') addLog('Tram ' + rt.num + ': doors open \u2014 ' + st.name, '#ffd23f');
       } else {
@@ -1456,11 +1067,8 @@ function update(dt) {
   updateFires(dt);
   updateAmbulance(dt);
   updateWar(dt);
-  updateTerrWar(dt);
-  updateAllies(dt);
   updateGangs(dt);
   updateMissions(dt);
-  updateDriveJobs(dt);
   if (typeof updateEdRoutes === 'function') updateEdRoutes(dt);
   if (typeof updateEdMissions === 'function') updateEdMissions(dt);
 
