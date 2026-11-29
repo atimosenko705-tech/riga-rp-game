@@ -629,7 +629,7 @@ spawnTrains();
 spawnTrams();
 spawnPeds();
 for (let i = 0; i < 3; i++) spawnCop();
-for (let i = 0; i < 22; i++) spawnTraffic();
+for (let i = 0; i < 50; i++) spawnTraffic();
 renderMinimapStatic();
 
 openPanel('authPanel');
@@ -658,11 +658,11 @@ function frame(now) {
     ctx.fillStyle = '#0b0d12';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const s = zoom * DPR * 0.9;
-    ctx.setTransform(s, 0, 0, s, (CW / 2) * DPR - SPAWN.x * s, (CH / 2) * DPR - 1350 * s);
+    ctx.setTransform(s, 0, 0, s, (CW / 2) * DPR - SPAWN.x * s, (CH / 2) * DPR - SPAWN.y * s);
     ctx.fillStyle = '#2b372a'; ctx.fillRect(0, 0, W, H);
     for (const blk of blocks) { ctx.fillStyle = DISTRICT_COLORS[blk.style]; ctx.fillRect(blk.x1, blk.y1, blk.x2 - blk.x1, blk.y2 - blk.y1); }
     for (const p of parks) { ctx.fillStyle = '#3e5a35'; ctx.fillRect(p.x, p.y, p.w, p.h); }
-    ctx.fillStyle = '#1d3a52'; ctx.fillRect(0, RIVER.y1, W, RIVER.y2 - RIVER.y1);
+    ctx.fillStyle = '#1d3a52'; ctx.fillRect(RIVER.x1, RIVER.y1, W - RIVER.x1, RIVER.y2 - RIVER.y1);
     ctx.fillStyle = '#33363c';
     for (const r of roads) {
       if (r.o === 'v') ctx.fillRect(r.c - ROAD_HALF, r.a, ROAD_HALF * 2, r.b - r.a);

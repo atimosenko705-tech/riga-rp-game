@@ -236,6 +236,21 @@ function spawnOwnedCarAt(idx, spot) {
     player.garage[idx].where = 'map';
     return v;
   }
+  const cx = g.x + ((g.n - 1) * g.step) / 2, cy = g.y;
+  for (let r = 40; r <= 420; r += 40) {
+    for (let a = 0; a < TAU; a += TAU / 12) {
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      if (x < 30 || y < 30 || x > W - 30 || y > H - 30) continue;
+      if (pointInBuilding(x, y) || riverBlocked(x, y)) continue;
+      let occupied = false;
+      for (const v of vehicles) if (dist(v.x, v.y, x, y) < 70) { occupied = true; break; }
+      if (occupied) continue;
+      const v = makeVehicle(player.garage[idx].type, x, y, 0, 'parked');
+      v.gid = idx; v.tune = player.garage[idx].tune; v.owner = player.nickname;
+      player.garage[idx].where = 'map';
+      return v;
+    }
+  }
   return null;
 }
 function spawnOwnedCar(idx, near) {
