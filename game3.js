@@ -258,13 +258,6 @@ function render() {
     if (!vis(g.x - 20, g.y - 20, g.x + 20, g.y + 20)) continue;
     drawPed(g.x, g.y, g.angle, '#c68642', g.color, 1, '#ff4757');
   }
-  for (const a of allies) {
-    if (!vis(a.x - 20, a.y - 20, a.x + 20, a.y + 20)) continue;
-    drawPed(a.x, a.y, a.angle, '#c68642', a.color, 1, '#7ef9ff');
-    ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillStyle = a.color || '#2ecc71';
-    ctx.fillText(a.name || 'Ally', a.x, a.y - 30);
-  }
 
   for (const v of vehicles) {
     if (!vis(v.x - 60, v.y - 60, v.x + 60, v.y + 60)) continue;
@@ -274,39 +267,6 @@ function render() {
 
   if (!player.car && !player.tram && !player.dead) drawPlayer();
   if (typeof drawRemotePlayers === 'function') drawRemotePlayers();
-
-  for (const t of TERRITORIES) {
-    if (!vis(t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r)) continue;
-    ctx.globalAlpha = 0.13;
-    ctx.fillStyle = t.owner === null ? '#9aa7bf' : t.owner === 'player' ? '#2ecc71' : GANGS[t.owner].color;
-    ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, TAU); ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = t.owner === 'player' ? 'rgba(46,204,113,0.55)' : 'rgba(255,255,255,0.16)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, TAU); ctx.stroke();
-    if (twar && twar.ter === t && Math.sin(elapsed * 9) > 0) {
-      ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 4, 0, TAU); ctx.stroke();
-    }
-    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(10,12,20,0.7)';
-    const twT = ctx.measureText(t.name).width;
-    ctx.fillRect(t.x - twT / 2 - 6, t.y - t.r - 26, twT + 12, 18);
-    ctx.fillStyle = t.owner === null ? '#cfd8ea' : t.owner === 'player' ? '#2ecc71' : GANGS[t.owner].color;
-    ctx.fillText(t.name, t.x, t.y - t.r - 13);
-  }
-
-  if (driveJob) {
-    const pulseJ = 1 + Math.sin(elapsed * 6) * 0.3;
-    ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(driveJob.x, driveJob.y, 26 * pulseJ, 0, TAU); ctx.stroke();
-    ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(10,12,20,0.75)';
-    const djw = ctx.measureText(driveJob.name).width;
-    ctx.fillRect(driveJob.x - djw / 2 - 6, driveJob.y - 52, djw + 12, 16);
-    ctx.fillStyle = '#f1c40f';
-    ctx.fillText(driveJob.name, driveJob.x, driveJob.y - 40);
-  }
 
   for (const sp of ESTATE_SPOTS) {
     if (!player.estates.includes(sp.id)) continue;
@@ -320,10 +280,10 @@ function render() {
     ctx.fillText(label, sp.x + sp.w / 2, sp.y - 22);
   }
 
-  for (const sp of CAR_SHOPS.concat(TUNING_SPOTS, JOB_CENTER ? [JOB_CENTER] : [])) {
+  for (const sp of CAR_SHOPS.concat(TUNING_SPOTS)) {
     if (!sp.zone) continue;
     if (dist(player.x, player.y, sp.zone.x, sp.zone.y) > 130) continue;
-    const txt = sp.kind === 'carshop' ? 'E \u2014 CAR SHOP' : sp.kind === 'jobcenter' ? 'E \u2014 JOB CENTER' : 'E \u2014 TUNING SALON';
+    const txt = sp.kind === 'carshop' ? 'E \u2014 CAR SHOP' : 'E \u2014 TUNING SALON';
     ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(10,12,20,0.75)';
     const tw2 = ctx.measureText(txt).width;
@@ -827,15 +787,6 @@ function renderMinimap() {
     mmx.fillStyle = b.owner === null ? '#9aa7bf' : b.owner === 'player' ? '#2ecc71' : GANGS[b.owner].color;
     const r = war && war.biz === b ? 3.5 : 2.5;
     mmx.fillRect(b.x * s - r, b.y * s - r, r * 2, r * 2);
-  }
-  for (const t of TERRITORIES) {
-    mmx.fillStyle = t.owner === null ? '#9aa7bf' : t.owner === 'player' ? '#2ecc71' : GANGS[t.owner].color;
-    mmx.beginPath(); mmx.arc(t.x * s, t.y * s, 4, 0, TAU); mmx.fill();
-    if (twar && twar.ter === t) {
-      mmx.strokeStyle = Math.sin(elapsed * 8) > 0 ? '#fff' : '#ff4757';
-      mmx.lineWidth = 1.5;
-      mmx.beginPath(); mmx.arc(t.x * s, t.y * s, 6, 0, TAU); mmx.stroke();
-    }
   }
   mmx.fillStyle = '#2ecc71';
   for (const sp of ESTATE_SPOTS) {

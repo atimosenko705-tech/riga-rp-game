@@ -94,8 +94,6 @@ function openPause() {
     ['Wallet', fmt$(player.wallet)], ['Bank', fmt$(player.bank)],
     ['Businesses', playerOwnedBizs().length], ['Income/min', fmt$(playerIncomePerMin())],
     ['Cars owned', player.garage.length], ['Estates', player.estates.length], ['Garage slots', garageCapacity()],
-    ['Territories', playerTerritories().length], ['Group', player.group ? player.group.name : '\u2014'],
-    ['Market ads', marketListings().filter(l => l.seller === player.nickname).length],
     ['Wanted', player.wanted + '★'], ['Job', JOB_BY_ID(player.job).name],
     ['Kills', kills], ['Robberies', robbed], ['Arrests', arrests], ['Fires out', firesOut],
   ].map(r => '<div>' + r[0] + ' <b>' + r[1] + '</b></div>').join('');
@@ -133,15 +131,6 @@ $('btnGarage').onclick = () => { renderGarage(); openPanel('garagePanel'); };
 $('btnSpawnAt').onclick = () => { setSpawnAt(player.spawnAt === 'home' ? 'station' : 'home'); updateSpawnBtn(); };
 $('estateClose').onclick = closeAllPanels;
 $('garageClose').onclick = closeAllPanels;
-$('btnMarket').onclick = () => { renderMarket(); openPanel('marketPanel'); };
-$('btnGroup').onclick = () => { renderGroup(); openPanel('groupPanel'); };
-$('marketClose').onclick = closeAllPanels;
-$('groupClose').onclick = closeAllPanels;
-$('btnTransfer').onclick = () => {
-  const nick = $('inTransferNick').value.trim();
-  const amt = Math.floor(+$('inTransferAmt').value);
-  if (transferMoney(nick, amt)) { $('inTransferNick').value = ''; $('inTransferAmt').value = ''; renderMarket(); }
-};
 function applyJobUniform() {
   for (const cl of CLOTHES_IDS) {
     if (CLOTHES[cl].job === player.job && player.clothes !== cl) {
@@ -444,7 +433,6 @@ function renderEstateMenu(sp) {
     btns.push('<button id="estateSpawnT" class="mid">SPAWN AT: ' + (player.spawnAt === 'home' ? 'STATION' : 'HOME') + '</button>');
     btns.push('<button id="estateGar" class="mid">GARAGE</button>');
     btns.push('<button id="estateSell" class="mid danger">SELL (' + fmt$(Math.round(sp.price * 0.6)) + ')</button>');
-    btns.push('<button id="estateMk" class="mid">SELL ON MARKET (' + fmt$(Math.round(sp.price * 0.8)) + ')</button>');
   } else {
     h += '<div class="estinfo">Buying it gives you a garage with ' + k.slots + ' car slot' + (k.slots > 1 ? 's' : '') + '.</div>';
     btns.push('<button id="estateBuy" class="mid"' + (player.wallet >= sp.price ? '' : ' disabled') + '>BUY FOR \u20ac' + sp.price + '</button>');
@@ -457,7 +445,6 @@ function renderEstateMenu(sp) {
   w('estateSpawnT', () => { setSpawnAt(player.spawnAt === 'home' ? 'station' : 'home'); updateSpawnBtn(); renderEstateMenu(sp); });
   w('estateGar', () => { renderGarage(); openPanel('garagePanel'); });
   w('estateSell', () => { if (sellEstate(sp.id)) { updateSpawnBtn(); closeAllPanels(); } else renderEstateMenu(sp); });
-  w('estateMk', () => { if (listEstateOnMarket(sp.id)) closeAllPanels(); });
 }
 function renderGarage() {
   const body = $('garageBody');
@@ -491,8 +478,6 @@ function renderGarage() {
           : '<button class="mid" data-greturn="' + i + '">RETURN TO GARAGE</button>')
         + '<button class="mid" data-grepair="' + i + '"' + (cond >= 100 ? ' disabled' : '') + '>REPAIR ' + fmt$(Math.round((100 - cond) * 5)) + '</button>'
         + '<button class="mid" data-grefuel="' + i + '"' + (fuel >= 100 ? ' disabled' : '') + '>REFUEL ' + fmt$(Math.round((100 - fuel) * 1.5)) + '</button>'
-        + '<button class="mid" data-gsell="' + i + '">SELL TO SHOP ' + fmt$(Math.round(catalogPrice(e.type) * 0.6)) + '</button>'
-        + '<button class="mid" data-gmarket="' + i + '">CREATE AD</button>'
         + '</div></div>';
     });
     h += '</div>';
@@ -502,8 +487,6 @@ function renderGarage() {
   for (const btn of body.querySelectorAll('[data-greturn]')) btn.onclick = () => { returnToGarage(+btn.getAttribute('data-greturn')); renderGarage(); };
   for (const btn of body.querySelectorAll('[data-grepair]')) btn.onclick = () => { garageRepair(+btn.getAttribute('data-grepair')); renderGarage(); };
   for (const btn of body.querySelectorAll('[data-grefuel]')) btn.onclick = () => { garageRefuel(+btn.getAttribute('data-grefuel')); renderGarage(); };
-  for (const btn of body.querySelectorAll('[data-gsell]')) btn.onclick = () => { if (sellCarToShop(+btn.getAttribute('data-gsell'))) renderGarage(); };
-  for (const btn of body.querySelectorAll('[data-gmarket]')) btn.onclick = () => { if (listCarOnMarket(+btn.getAttribute('data-gmarket'))) renderGarage(); };
 }
 function garageRepair(idx) {
   const e = player.garage[idx];
@@ -539,62 +522,6 @@ function updateSpawnBtn() {
   if (b) b.textContent = player.spawnAt === 'home' ? 'SPAWN AT: HOME' : 'SPAWN AT: STATION';
 }
 
-function renderMarket() {
-  const list = marketListings();
-  const other = list.filter(l => l.seller !== player.nickname);
-  const mine = list.filter(l => l.seller === player.nickname);
-  let h = '';
-  if (!list.length) h += '<div class="estinfo">No ads yet. Sell your car or house from the GARAGE / home menu to create an ad visible in whole Latvia.</div>';
-  if (other.length) {
-    h += '<div class="estinfo">AVAILABLE ADS (whole Latvia)</div><div class="cargrid">';
-    for (const l of other) {
-      h += '<div class="carcard"><b>' + (l.kind === 'car' ? '\u{1F697} ' : '\u{1F3E0} ') + (l.name || l.type) + '</b>'
-        + '<span class="where ing">SELLER: ' + l.seller + '</span>'
-        + '<div class="tunesum">Price: <b>' + fmt$(l.price) + '</b></div>'
-        + '<div class="row"><button class="mid" data-mbuy="' + l.id + '">BUY</button></div></div>';
-    }
-    h += '</div>';
-  }
-  if (mine.length) {
-    h += '<div class="estinfo">YOUR ADS</div><div class="cargrid">';
-    for (const l of mine) {
-      h += '<div class="carcard"><b>' + (l.kind === 'car' ? '\u{1F697} ' : '\u{1F3E0} ') + (l.name || l.type) + '</b>'
-        + '<span class="where">PRICE: ' + fmt$(l.price) + '</span>'
-        + '<div class="row"><button class="mid danger" data-mcancel="' + l.id + '">CANCEL AD</button></div></div>';
-    }
-    h += '</div>';
-  }
-  const ml = $('marketList');
-  ml.innerHTML = h;
-  for (const btn of ml.querySelectorAll('[data-mbuy]')) btn.onclick = () => { if (buyMarketListing(btn.getAttribute('data-mbuy'))) renderMarket(); };
-  for (const btn of ml.querySelectorAll('[data-mcancel]')) btn.onclick = () => { if (cancelMarketListing(btn.getAttribute('data-mcancel'))) renderMarket(); };
-}
-let selGroupColor = GROUP_COLORS[0];
-function renderGroup() {
-  const body = $('groupBody');
-  if (!body) return;
-  if (player.group) {
-    let h = '<div class="estinfo owned">GROUP: <b style="color:' + player.group.color + '">' + player.group.name + '</b></div>';
-    h += '<div class="estinfo">Members: ' + (1 + player.groupBots.length) + ' / 4 (you + ' + player.groupBots.length + ' friends)</div>';
-    if (player.groupBots.length) h += '<div class="estinfo">' + player.groupBots.map(b => '\u{1F465} ' + b).join('<br>') + '</div>';
-    h += '<div class="estinfo">Group members fight beside you in territory captures. Territories pay income every hour.</div>';
-    h += '<div class="row">' + (player.groupBots.length < 3 ? '<button id="groupInvite" class="mid">INVITE FRIEND (' + fmt$(500) + ')</button>' : '')
-      + '<button id="groupLeave" class="mid danger">LEAVE GROUP</button></div>';
-    body.innerHTML = h;
-    const inv = $('groupInvite');
-    if (inv) inv.onclick = () => { inviteGroupBot(); renderGroup(); };
-    $('groupLeave').onclick = () => { leaveGroup(); renderGroup(); };
-  } else {
-    let h = '<div class="estinfo">Create your group (costs ' + fmt$(1000) + '): pick a color and a name.</div>';
-    h += '<div class="swatches">' + GROUP_COLORS.map(c => '<div class="swatch' + (c === selGroupColor ? ' sel' : '') + '" data-gcol="' + c + '" style="background:' + c + '"></div>').join('') + '</div>';
-    h += '<input id="inGroupName" maxlength="18" placeholder="Group name">';
-    h += '<div class="row"><button id="groupCreate" class="mid">CREATE GROUP (' + fmt$(1000) + ')</button></div>';
-    body.innerHTML = h;
-    for (const sw of body.querySelectorAll('[data-gcol]')) sw.onclick = () => { selGroupColor = sw.getAttribute('data-gcol'); renderGroup(); };
-    $('groupCreate').onclick = () => { if (createGroup($('inGroupName').value, selGroupColor)) renderGroup(); };
-  }
-}
-
 function applySave(save) {
   save = save || defaultSave();
   player.wallet = save.wallet != null ? save.wallet : 500;
@@ -615,14 +542,6 @@ function applySave(save) {
   player.loadApplied = true;
   player.estates = Array.isArray(save.estates) ? save.estates : [];
   player.spawnAt = (save.spawnAt === 'home' && player.estates.length > 0) ? 'home' : 'station';
-  player.group = (save.group && save.group.name) ? { name: String(save.group.name).slice(0, 18), color: save.group.color || GROUP_COLORS[0] } : null;
-  player.groupBots = Array.isArray(save.groupBots) ? save.groupBots.slice(0, 3) : [];
-  if (Array.isArray(save.terr)) {
-    for (let i = 0; i < TERRITORIES.length && i < save.terr.length; i++) {
-      const o = save.terr[i];
-      TERRITORIES[i].owner = (o === 'player' || o === null || (typeof o === 'number' && o >= 0 && o < GANGS.length)) ? o : null;
-    }
-  }
   player.garage = Array.isArray(save.garage) ? save.garage : [];
   for (let i = 0; i < player.garage.length; i++) {
     const e = player.garage[i];
@@ -653,7 +572,6 @@ function saveGame() {
     hp: Math.round(player.hp), ap: Math.round(player.ap),
     x: Math.round(player.x), y: Math.round(player.y),
     biz: bizState, garage: player.garage, estates: player.estates, spawnAt: player.spawnAt, playtime: Math.round(elapsed),
-    group: player.group, groupBots: player.groupBots, terr: TERRITORIES.map(t => t.owner),
     created: (users[player.nickname].save && users[player.nickname].save.created) || Date.now(),
   };
   saveUsers(users);
@@ -703,8 +621,6 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 genCity();
 genCarPlaces();
 genEstates();
-genJobCenter();
-genTerritories();
 genBusinesses();
 spawnParked();
 spawnTrains();
