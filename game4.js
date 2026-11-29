@@ -367,6 +367,7 @@ genCity();
 genBusinesses();
 spawnParked();
 spawnTrains();
+spawnTrams();
 spawnPeds();
 for (let i = 0; i < 3; i++) spawnCop();
 for (let i = 0; i < 22; i++) spawnTraffic();

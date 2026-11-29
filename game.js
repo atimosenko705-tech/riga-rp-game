@@ -193,6 +193,17 @@ const RAIL_ROUTES = [
   { name: 'Rīga—Daugavpils', pts: [[2100, 1650], [2260, 1900], [2260, 2500], [3390, 2500]] },
   { name: 'Rīga—Valmiera', pts: [[1950, 1560], [1940, 1000], [2300, 820], [2880, 760]] },
 ];
+
+/* tram routes (Riga, closed loops on street rails) + fixed stop lists */
+const TRAM_ROUTES = [
+  { num: '1', name: 'Centrālā stacija — Brīvības iela — Vecrīga',
+    pts: [[1950, 1500], [1600, 1500], [1600, 900], [1800, 900], [1800, 1500], [1950, 1500]],
+    stopDefs: [[1950, 1500, 'Centrālā stacija'], [1600, 1200, 'Brīvības iela'], [1600, 900, 'Vecrīga'], [1800, 1500, 'Stacijas laukums']] },
+  { num: '2', name: 'Centrālā stacija — Pārdaugava',
+    pts: [[1950, 1500], [1800, 1500], [1800, 2100], [2200, 2100], [2200, 1500], [1950, 1500]],
+    stopDefs: [[1950, 1500, 'Centrālā stacija'], [1800, 1900, 'Daugava tilts'], [1800, 2100, 'Pārdaugava'], [2200, 2100, 'Mūkusalas iela'], [2200, 1900, 'Akmens tilts']] },
+];
+const TRAM_STOPS = [];
 for (const rt of RAIL_ROUTES) {
   rt.segs = []; rt.len = 0;
   for (let i = 0; i < rt.pts.length - 1; i++) {
@@ -298,7 +309,7 @@ let kills = 0, arrests = 0, firesOut = 0, robbed = 0;
 
 const player = {
   x: 1800, y: 1300, angle: 0, spd: 5, str: 5, drv: 5,
-  hp: 100, maxHp: 100, ap: 0, car: null, skin: 'A', clothes: 'A',
+  hp: 100, maxHp: 100, ap: 0, car: null, tram: null, skin: 'A', clothes: 'A',
   faceDir: 'down', isMoving: false, walkTimer: 0,
   wallet: 500, bank: 0, xp: 0, wanted: 0, job: 'none', nickname: '', isGuest: false,
   attackCd: 0, sprayCd: 0, dead: false, anim: 0, loadApplied: false,
@@ -306,6 +317,7 @@ const player = {
 
 const vehicles = [], peds = [], cops = [], gangsters = [], bullets = [], floaters = [], particles = [], fires = [];
 const trains = [];
+const trams = [];
 
 function level() { return 1 + Math.floor(Math.sqrt(Math.max(0, player.xp) / 150)); }
 function addXp(n) {
@@ -553,7 +565,7 @@ const TRANSPORT_CONFIG = {
   truck:        { width: 40, length: 100, image: 'assets/transport/truck.png' },
   bus:          { width: 40, length: 120, image: 'assets/transport/bus.png' },
   trolleybus:   { width: 40, length: 140, image: 'assets/transport/trolleybus.png' },
-  tram:         { width: 40, length: 140, image: 'assets/transport/tram.png' },
+  tram:         { width: 40, length: 70, wagons: 3, image: 'assets/transport/tram.png' },
   train:        { width: 44, wagonLength: 100, wagons: 4, image: 'assets/transport/train_w1.png' },
   taxi:         { width: 32, length: 64,  image: 'assets/transport/taxi.png' },
   police:       { width: 32, length: 64,  image: 'assets/transport/police.png' },
@@ -595,6 +607,46 @@ function vehDims(type) {
 }
 const TRAIN_CFG = TRANSPORT_CONFIG.train;
 const TRAIN_WAGON_SPACING = 6;
+const TRAM_CFG = TRANSPORT_CONFIG.tram;
+const TRAM_WAGON_LEN = TRAM_CFG.length;   /* 70px per wagon, 3 wagons = 210px total */
+function wrapS(rt, s) { const L = rt.len; return ((s % L) + L) % L; }
+function tramProjectS(rt, x, y) {
+  let best = 0, bd = 1e9, acc = 0;
+  for (let i = 0; i < rt.pts.length - 1; i++) {
+    const ax = rt.pts[i][0], ay = rt.pts[i][1], bx = rt.pts[i + 1][0], by = rt.pts[i + 1][1];
+    const dx = bx - ax, dy = by - ay;
+    const L2 = dx * dx + dy * dy || 1;
+    const t = clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1);
+    const d = dist(x, y, ax + dx * t, ay + dy * t);
+    if (d < bd) { bd = d; best = acc + Math.sqrt(L2) * t; }
+    acc += Math.sqrt(L2);
+  }
+  return best;
+}
+function spawnTrams() {
+  trams.length = 0; TRAM_STOPS.length = 0;
+  TRAM_ROUTES.forEach((rt, ri) => {
+    rt.segs = []; rt.len = 0;
+    for (let i = 0; i < rt.pts.length - 1; i++) {
+      const l = dist(rt.pts[i][0], rt.pts[i][1], rt.pts[i + 1][0], rt.pts[i + 1][1]);
+      rt.segs.push(l); rt.len += l;
+    }
+    rt.stops = [];
+    for (const sd of rt.stopDefs) {
+      let s = tramProjectS(rt, sd[0], sd[1]);
+      if (s >= rt.len - 0.5) s = 0;
+      rt.stops.push({ s, name: sd[2] });
+      TRAM_STOPS.push({ route: ri, num: rt.num, x: sd[0], y: sd[1], name: sd[2] });
+    }
+    rt.stops.sort((a, b) => a.s - b.s);
+    const tm = {
+      route: ri, s: rt.stops[0].s, speed: 0, cruise: 110, stopT: 2, stopIdx: 0,
+      driver: 'ai', wagons: [],
+    };
+    for (let i = 0; i < TRAM_CFG.wagons; i++) tm.wagons.push(railPointAt(rt, wrapS(rt, tm.s - i * TRAM_WAGON_LEN)));
+    trams.push(tm);
+  });
+}
 function spawnTrains() {
   trains.length = 0;
   const total = TRAIN_CFG.wagons * (TRAIN_CFG.wagonLength + TRAIN_WAGON_SPACING);
@@ -634,7 +686,7 @@ function spawnTraffic() {
   const y = seg.o === 'v' ? m : lane;
   if (riverBlocked(x, y)) return;
   for (const v of vehicles) if (dist(v.x, v.y, x, y) < 90) return;
-  const type = pick(['sedan', 'sedan', 'sedan', 'hatchback', 'taxi', 'cabrio', 'jeep', 'truck', 'moto', 'bus', 'trolleybus', 'tram']);
+  const type = pick(['sedan', 'sedan', 'sedan', 'hatchback', 'taxi', 'cabrio', 'jeep', 'truck', 'moto', 'bus', 'trolleybus']);
   const v = makeVehicle(type, x, y, 0, 'ai');
   v.axis = seg.o; v.sign = sign; v.lane = lane; v.seg = seg;
   v.speed = v.cruise;
@@ -743,6 +795,13 @@ function updateTrafficCar(v, dt) {
   for (const o of vehicles) {
     if (o === v) continue;
     if (dist(o.x, o.y, px, py) < (o.l + v.w) / 2 + 16) { target = 0; break; }
+  }
+  if (target > 0) {
+    outer: for (const tm of trams) {
+      for (const wg of tm.wagons) {
+        if (wg && dist(wg.x, wg.y, px, py) < 60) { target = 0; break outer; }
+      }
+    }
   }
   if (target > 0 && !player.car && dist(player.x, player.y, px, py) < 34) target = 0;
   if (target > 0) {

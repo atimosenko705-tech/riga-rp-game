@@ -87,6 +87,8 @@ function render() {
       ctx.fillRect(r.a, r.c - ROAD_HALF, r.b - r.a, ROAD_HALF * 2);
     }
   }
+  drawTramRails(vr);
+  drawTramStops(vr);
   drawRails(vr);
   drawTrains(vr);
 
@@ -261,8 +263,9 @@ function render() {
     if (!vis(v.x - 60, v.y - 60, v.x + 60, v.y + 60)) continue;
     drawVehicle(v);
   }
+  drawTrams(vr);
 
-  if (!player.car && !player.dead) drawPlayer();
+  if (!player.car && !player.tram && !player.dead) drawPlayer();
   if (typeof drawRemotePlayers === 'function') drawRemotePlayers();
 
   ctx.fillStyle = '#ffe28a';
@@ -443,6 +446,78 @@ function drawTrains(vr) {
     }
   }
 }
+function drawTrams(vr) {
+  const inView = (x1, y1, x2, y2) => x2 > vr.x1 && x1 < vr.x2 && y2 > vr.y1 && y1 < vr.y2;
+  const wl = TRAM_CFG.length, tw = TRAM_CFG.width;
+  const img = TRANS_SPRITES[TRAM_CFG.image];
+  for (const tm of trams) {
+    const rt = TRAM_ROUTES[tm.route];
+    if (!rt) continue;
+    for (let i = 0; i < TRAM_CFG.wagons; i++) {
+      const p = tm.wagons[i];
+      if (!p) continue;
+      if (!inView(p.x - wl, p.y - tw, p.x + wl, p.y + tw)) continue;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.ang);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(-wl / 2 + 3, -tw / 2 + 4, wl, tw);
+      if (img) {
+        ctx.drawImage(img, -wl / 2, -tw / 2, wl, tw);
+      } else {
+        ctx.fillStyle = '#dfe6ee'; ctx.fillRect(-wl / 2, -tw / 2, wl, tw);
+        ctx.strokeStyle = '#2f6f4f'; ctx.lineWidth = 2; ctx.strokeRect(-wl / 2 + 1, -tw / 2 + 1, wl - 2, tw - 2);
+        ctx.fillStyle = '#39506a'; ctx.fillRect(-wl / 2 + 6, -tw / 2 + 6, wl - 12, 8);
+        ctx.fillStyle = '#39506a'; ctx.fillRect(-wl / 2 + 6, tw / 2 - 14, wl - 12, 8);
+      }
+      if (i === 0) {
+        ctx.fillStyle = '#ffd23f';
+        ctx.beginPath(); ctx.arc(wl / 2 - 11, 0, 7, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#1b1e26'; ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(rt.num, wl / 2 - 11, 0.5);
+      }
+      ctx.restore();
+    }
+    ctx.fillStyle = '#0b0d12';
+    for (let i = 0; i < TRAM_CFG.wagons - 1; i++) {
+      const p = tm.wagons[i], q = tm.wagons[i + 1];
+      if (!p || !q) continue;
+      const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+      const ma = Math.atan2(q.y - p.y, q.x - p.x);
+      if (!inView(mx - 12, my - 12, mx + 12, my + 12)) continue;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ma);
+      ctx.fillRect(-5, -(tw - 8) / 2, 10, tw - 8);
+      ctx.restore();
+    }
+  }
+}
+function drawTramRails(vr) {
+  for (const rt of TRAM_ROUTES) {
+    for (let i = 0; i < rt.pts.length - 1; i++) {
+      const ax = rt.pts[i][0], ay = rt.pts[i][1], bx = rt.pts[i + 1][0], by = rt.pts[i + 1][1];
+      if (Math.max(ax, bx) + 20 < vr.x1 || Math.min(ax, bx) - 20 > vr.x2 || Math.max(ay, by) + 20 < vr.y1 || Math.min(ay, by) - 20 > vr.y2) continue;
+      const L = Math.max(1, Math.hypot(bx - ax, by - ay));
+      const px = -(by - ay) / L * 7, py = (bx - ax) / L * 7;
+      ctx.strokeStyle = '#5b5952'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ax + px, ay + py); ctx.lineTo(bx + px, by + py);
+      ctx.moveTo(ax - px, ay - py); ctx.lineTo(bx - px, by - py);
+      ctx.stroke();
+    }
+  }
+}
+function drawTramStops(vr) {
+  for (const st of TRAM_STOPS) {
+    if (!vr || st.x < vr.x1 - 20 || st.x > vr.x2 + 20 || st.y < vr.y1 - 24 || st.y > vr.y2 + 20) continue;
+    ctx.fillStyle = '#20242e'; ctx.fillRect(st.x - 1.5, st.y - 12, 3, 14);
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(st.x, st.y - 15, 6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#1b1e26'; ctx.font = 'bold 8px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('T', st.x, st.y - 12);
+  }
+}
 function drawRails(vr) {
   for (const rt of RAIL_ROUTES) {
     for (let i = 0; i < rt.pts.length - 1; i++) {
@@ -493,6 +568,15 @@ function renderMinimapStatic() {
     for (let i = 1; i < rt.pts.length; i++) c.lineTo(rt.pts[i][0] * s, rt.pts[i][1] * s);
     c.stroke();
   }
+  c.strokeStyle = '#ffd23f'; c.lineWidth = 1;
+  for (const rt of TRAM_ROUTES) {
+    c.beginPath();
+    c.moveTo(rt.pts[0][0] * s, rt.pts[0][1] * s);
+    for (let i = 1; i < rt.pts.length; i++) c.lineTo(rt.pts[i][0] * s, rt.pts[i][1] * s);
+    c.stroke();
+  }
+  c.fillStyle = '#ffd23f';
+  for (const st of TRAM_STOPS) c.fillRect(st.x * s - 1, st.y * s - 1, 2, 2);
   c.fillStyle = '#454a54';
   for (const r of roads) {
     if (r.o === 'v') c.fillRect((r.c - ROAD_HALF) * s, r.a * s, Math.max(1, ROAD_HALF * 2 * s), (r.b - r.a) * s);

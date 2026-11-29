@@ -30,6 +30,7 @@ function diePlayer() {
     player.car.driver = 'parked'; player.car.speed = 0; player.car = null;
     $('btnCar').textContent = '🚗'; $('btnRun').textContent = 'RUN'; $('btnHorn').classList.add('hidden');
   }
+  if (player.tram) { player.tram.driver = 'ai'; player.tram.speed = 50; player.tram.stopT = 0; player.tram = null; }
   setTimeout(() => {
     if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 80; }
     else { player.x = SPAWN.x; player.y = SPAWN.y; }
@@ -49,6 +50,7 @@ function arrestPlayer() {
     player.car.driver = 'parked'; player.car.speed = 0; player.car = null;
     $('btnCar').textContent = '🚗'; $('btnRun').textContent = 'RUN'; $('btnHorn').classList.add('hidden');
   }
+  if (player.tram) { player.tram.driver = 'ai'; player.tram.speed = 50; player.tram.stopT = 0; player.tram = null; }
   if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 70; }
   player.wanted = 0; player.hp = player.maxHp;
   if (war && war.mode === 'playerAttack') failWar('Arrested — attack failed.');
@@ -56,7 +58,7 @@ function arrestPlayer() {
 
 function doAttack() {
   if (player.attackCd > 0 || player.dead || state !== 'play') return;
-  if (player.car) return;
+  if (player.car || player.tram) return;
   player.attackCd = 0.34;
   let best = null, bd = 52;
   for (const p of peds) { const d = dist(p.x, p.y, player.x, player.y); if (d < bd) { bd = d; best = { kind: 'ped', e: p }; } }
@@ -128,6 +130,19 @@ function updateBullets(dt) {
 /* ================= enter/exit + driving ================= */
 function tryEnterExit() {
   if (state !== 'play' || player.dead || menuOpen) return;
+  if (player.tram) {
+    const tm = player.tram;
+    const h = tm.wagons[0];
+    const ex = h.x - Math.sin(h.ang) * (TRAM_CFG.width / 2 + 18);
+    const ey = h.y + Math.cos(h.ang) * (TRAM_CFG.width / 2 + 18);
+    if (!pointInBuilding(ex, ey) && !riverBlocked(ex, ey)) { player.x = ex; player.y = ey; }
+    else { player.x = h.x + Math.sin(h.ang) * (TRAM_CFG.width / 2 + 18); player.y = h.y - Math.cos(h.ang) * (TRAM_CFG.width / 2 + 18); }
+    tm.driver = 'ai'; tm.speed = 40; tm.stopT = 0;
+    player.tram = null;
+    $('btnCar').textContent = '🚗'; $('btnHorn').classList.add('hidden'); $('btnRun').textContent = 'RUN';
+    addLog('Left the tram.', '#7ef9ff');
+    return;
+  }
   if (player.car) {
     const v = player.car;
     const ex = v.x - Math.sin(v.angle) * (v.w / 2 + 16), ey = v.y + Math.cos(v.angle) * (v.w / 2 + 16);
@@ -141,6 +156,19 @@ function tryEnterExit() {
   for (const v of vehicles) {
     const d = dist(player.x, player.y, v.x, v.y) - v.l / 2;
     if (d < 34 && d < bd) { bd = d; best = v; }
+  }
+  let bt = null, btd = 1e9;
+  for (const tm of trams) {
+    for (const wg of tm.wagons) {
+      const d = dist(player.x, player.y, wg.x, wg.y) - TRAM_CFG.width / 2;
+      if (d < 34 && d < btd) { btd = d; bt = tm; }
+    }
+  }
+  if (bt && (btd < bd || !best)) {
+    bt.driver = 'player'; bt.speed = 0; player.tram = bt;
+    $('btnCar').textContent = '🚪'; $('btnHorn').classList.add('hidden'); $('btnRun').textContent = 'BRK';
+    addLog('Entered Tram ' + TRAM_ROUTES[bt.route].num + ' \u2014 W drive, S stop', '#7ef9ff');
+    return;
   }
   if (best) {
     if (best.driver === 'ai') {
@@ -168,6 +196,10 @@ function updatePlayer(dt) {
   if (player.dead) return;
   player.attackCd = Math.max(0, player.attackCd - dt);
   player.sprayCd = Math.max(0, player.sprayCd - dt);
+  if (player.tram) {
+    player.isMoving = false; player.walkTimer = 0;
+    return;
+  }
   const iz = getMoveInput();
 
   if (player.car) {
@@ -674,6 +706,49 @@ function updateTrains(dt) {
   }
 }
 
+/* tram: ONE vehicle, 3 wagons on a rail path (trail logic like train),
+   wagons touching (gap 0-2px), accordion joints, fixed routes with 5s door stops */
+function updateTrams(dt) {
+  for (const tm of trams) {
+    const rt = TRAM_ROUTES[tm.route];
+    if (!rt) continue;
+    let target = tm.driver === 'player' ? tm.speed : tm.cruise;
+    if (tm.driver === 'player') {
+      const iz = getMoveInput();
+      if (keys.KeyW || keys.ArrowUp || (iz.active && iz.y < -0.25)) target = tm.cruise;
+      if (keys.KeyS || keys.ArrowDown || keys.Space || touchState.run || (iz.active && iz.y > 0.25)) target = 0;
+    }
+    if (tm.stopT > 0) {
+      tm.stopT -= dt;
+      tm.speed = 0; target = 0;
+      if (tm.stopT <= 0) {
+        tm.stopT = 0;
+        tm.stopIdx = (tm.stopIdx + 1) % rt.stops.length;
+        if (tm.driver === 'player') addLog('Tram ' + rt.num + ': doors closed.', '#7ef9ff');
+      }
+    } else {
+      const st = rt.stops[tm.stopIdx] !== undefined ? rt.stops[tm.stopIdx] : rt.stops[0];
+      const d = ((st.s - tm.s) % rt.len + rt.len) % rt.len;
+      if (d < 90) target = Math.min(target, Math.max(9, d * 1.5));
+      if (target * dt >= d) {
+        tm.s = st.s; tm.speed = 0; tm.stopT = 5;
+        floater(tm.wagons[0].x, tm.wagons[0].y - 30, '\ud83d\udeaa ' + st.name, '#ffd23f');
+        if (tm.driver === 'player') addLog('Tram ' + rt.num + ': doors open \u2014 ' + st.name, '#ffd23f');
+      } else {
+        tm.speed = target;
+        tm.s = wrapS(rt, tm.s + tm.speed * dt);
+      }
+    }
+    for (let i = 0; i < TRAM_CFG.wagons; i++) {
+      tm.wagons[i] = railPointAt(rt, wrapS(rt, tm.s - i * TRAM_WAGON_LEN));
+    }
+    if (tm.driver === 'player') {
+      const h = tm.wagons[0];
+      player.x = h.x; player.y = h.y; player.angle = h.ang;
+    }
+  }
+}
+
 function update(dt) {
   elapsed += dt;
   gameTime = (gameTime + dt * 60) % 1440;
@@ -682,6 +757,7 @@ function update(dt) {
 
   updatePlayer(dt);
   updateTrains(dt);
+  updateTrams(dt);
 
   for (const v of vehicles) {
     if (v.driver === 'ai') updateTrafficCar(v, dt);
