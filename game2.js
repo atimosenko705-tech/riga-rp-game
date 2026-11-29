@@ -1461,6 +1461,8 @@ function update(dt) {
   updateGangs(dt);
   updateMissions(dt);
   updateDriveJobs(dt);
+  if (typeof updateEdRoutes === 'function') updateEdRoutes(dt);
+  if (typeof updateEdMissions === 'function') updateEdMissions(dt);
 
   for (let i = floaters.length - 1; i >= 0; i--) {
     const f = floaters[i];
