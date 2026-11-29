@@ -46,19 +46,70 @@ function loadUsers() { try { return JSON.parse(localStorage.getItem(LS_USERS)) |
 function saveUsers(u) { try { localStorage.setItem(LS_USERS, JSON.stringify(u)); } catch (e) {} }
 function hashPw(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'h' + h.toString(36); }
 function defaultSave() {
-  return { charId: 0, job: 'none', wallet: 500, bank: 0, xp: 0, wanted: 0, hp: 100, ap: 0,
+  return { skin: 'A', clothes: 'A', job: 'none', wallet: 500, bank: 0, xp: 0, wanted: 0, hp: 100, ap: 0,
     x: 1800, y: 1300, biz: {}, playtime: 0, created: Date.now() };
 }
 
-/* ================= characters ================= */
-const CHARS = [
-  { id: 0, name: 'Jānis', tag: 'The Everyman', skin: '#e0ac69', cloth: '#2e86de', spd: 5, str: 5, drv: 5, desc: 'Balanced Riga guy. Good at everything.' },
-  { id: 1, name: 'Līga', tag: 'The Sprinter', skin: '#f0c8a0', cloth: '#e84393', spd: 7, str: 3, drv: 6, desc: 'Fastest legs in the city. Great escape artist.' },
-  { id: 2, name: 'Big Rob', tag: 'The Bruiser', skin: '#d9a066', cloth: '#2d3436', spd: 3, str: 8, drv: 4, desc: 'Huge strength, devastating punches.' },
-  { id: 3, name: 'Artūrs', tag: 'Cab Veteran', skin: '#c68642', cloth: '#f1c40f', spd: 4, str: 4, drv: 8, desc: '30 years behind the wheel. Driving master.' },
-  { id: 4, name: 'Kristīne', tag: 'The Medic', skin: '#f0c8a0', cloth: '#00cec9', spd: 6, str: 3, drv: 7, desc: 'Cool head, fast hands, great driver.' },
-  { id: 5, name: 'Dāvis', tag: 'Street Rat', skin: '#d9a066', cloth: '#6c5ce7', spd: 6, str: 7, drv: 6, desc: 'Grew up on Maskavas street. Tough and quick.' },
-];
+/* ================= skins (player-provided PNG sprites) =================
+   skin_X.png = character select portraits (exactly user's art, 32x48)
+   {gender}_frame_{front|side|back}.png = direction views from skins_directions.png
+   {gender}_cl_{A|B|C|D}.png = clothes variants (front view)
+   walk_frames_sheet.png (optional) = 6 walk frames, cut in code at runtime
+   If a file is missing, a placeholder with the filename is shown instead — no self-drawn characters. */
+const SKIN_DIR = 'assets/characters/';
+const SKINS = {
+  A: { file: 'assets/characters/skin_A.png', name: 'Boy Orange',       gender: 'boy',  spd: 5, str: 5, drv: 5, desc: 'Balanced Riga guy. Good at everything.' },
+  B: { file: 'assets/characters/skin_B.png', name: 'Boy Mohawk Green', gender: 'boy',  spd: 7, str: 4, drv: 5, desc: 'Fastest legs in the city. Great escape artist.' },
+  C: { file: 'assets/characters/skin_C.png', name: 'Man Bald',         gender: 'boy',  spd: 3, str: 8, drv: 4, desc: 'Huge strength, devastating punches.' },
+  D: { file: 'assets/characters/skin_D.png', name: 'Old Man',          gender: 'boy',  spd: 4, str: 4, drv: 8, desc: '30 years behind the wheel. Driving master.' },
+  E: { file: 'assets/characters/skin_E.png', name: 'Girl Red Hair',    gender: 'girl', spd: 6, str: 3, drv: 7, desc: 'Cool head, fast hands, great driver.' },
+  F: { file: 'assets/characters/skin_F.png', name: 'Girl Ponytail',    gender: 'girl', spd: 6, str: 7, drv: 6, desc: 'Grew up on Maskavas street. Tough and quick.' },
+  G: { file: 'assets/characters/skin_G.png', name: 'Girl Brown Hair',  gender: 'girl', spd: 5, str: 5, drv: 6, desc: 'Riga student. Sharp mind, fair driver.' },
+  H: { file: 'assets/characters/skin_H.png', name: 'Girl Blonde Bun',  gender: 'girl', spd: 4, str: 6, drv: 7, desc: 'Calm and steady. Never loses the car.' },
+};
+const SKIN_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const CLOTHES = {
+  A: { name: 'Striped Sweater', job: null },
+  B: { name: 'Orange Jacket', job: null },
+  C: { name: 'Medic Uniform', job: 'medic' },
+  D: { name: 'Police Uniform', job: 'police' },
+};
+const CLOTHES_IDS = ['A', 'B', 'C', 'D'];
+const SPR_W = 32, SPR_H = 48;
+const SPR = { frames: {}, clothes: {}, skins: {}, walkSheet: null, walkFrames: null, missing: {} };
+function loadSkinAssets() {
+  const load = (key, src, store) => {
+    const im = new Image();
+    im.onload = () => { store[key] = im; };
+    im.onerror = () => { SPR.missing[key] = src; };
+    im.src = src;
+  };
+  for (const id of SKIN_IDS) load('skin_' + id, SKINS[id].file, SPR.skins);
+  for (const g of ['boy', 'girl']) {
+    for (const d of ['front', 'side', 'back']) load(g + '_' + d, SKIN_DIR + g + '_frame_' + d + '.png', SPR.frames);
+    for (const cl of CLOTHES_IDS) load(g + '_cl_' + cl, SKIN_DIR + g + '_cl_' + cl + '.png', SPR.clothes);
+  }
+  const ws = new Image();
+  ws.onload = () => {
+    SPR.walkSheet = ws;
+    SPR.walkFrames = [];
+    for (let i = 0; i < 6; i++) SPR.walkFrames.push({ sx: (i % 3) * (ws.width / 3), sy: Math.floor(i / 3) * (ws.height / 2), sw: ws.width / 3, sh: ws.height / 2 });
+  };
+  ws.onerror = () => { SPR.walkSheet = null; };
+  ws.src = SKIN_DIR + 'walk_frames_sheet.png';
+}
+function pickCharFrame(gender, dir, clothes) {
+  let img = null, flip = false;
+  if (dir === 'left') { img = SPR.frames[gender + '_side']; flip = true; }
+  else if (dir === 'right') img = SPR.frames[gender + '_side'];
+  else if (dir === 'up') img = SPR.frames[gender + '_back'];
+  else img = SPR.frames[gender + '_front'];
+  if (clothes && clothes !== 'A' && (dir === 'down' || !dir)) {
+    const cv = SPR.clothes[gender + '_cl_' + clothes];
+    if (cv) img = cv;
+  }
+  return { img, flip };
+}
 
 /* ================= jobs ================= */
 const JOBS = [
@@ -181,7 +232,8 @@ let kills = 0, arrests = 0, firesOut = 0, robbed = 0;
 
 const player = {
   x: 1800, y: 1300, angle: 0, spd: 5, str: 5, drv: 5,
-  hp: 100, maxHp: 100, ap: 0, car: null, char: CHARS[0],
+  hp: 100, maxHp: 100, ap: 0, car: null, skin: 'A', clothes: 'A',
+  faceDir: 'down', isMoving: false, walkTimer: 0,
   wallet: 500, bank: 0, xp: 0, wanted: 0, job: 'none', nickname: '', isGuest: false,
   attackCd: 0, sprayCd: 0, dead: false, anim: 0, loadApplied: false,
 };

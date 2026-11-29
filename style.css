@@ -69,9 +69,12 @@ button.mid:not(:disabled):hover { border-color:rgba(0,229,255,.6); }
 .tips { margin-top:14px; font-size:11px; color:#5d6a82; line-height:1.6; }
 #charGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:10px; margin-bottom:12px; }
 .charcard { background:#101728; border:2px solid #26304a; border-radius:10px; padding:10px 6px; text-align:center; cursor:pointer; transition:.15s; }
-.charcard canvas { width:64px; height:64px; image-rendering:pixelated; }
+.charcard canvas { width:64px; height:96px; image-rendering:pixelated; }
 .charcard .nm { font-size:11px; font-weight:800; margin-top:4px; color:#cfd8ea; }
 .charcard.sel { border-color:#00e5ff; box-shadow:0 0 14px rgba(0,229,255,.4); transform:translateY(-2px); }
+.cloth.sel { border-color:#00e5ff !important; box-shadow:0 0 10px rgba(0,229,255,.35); color:#00e5ff; }
+#clothRow { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:6px; }
+#clothRow .mid { font-size:11px; padding:6px 8px; }
 #charInfo { font-size:12px; color:#9aa7bf; text-align:center; margin-bottom:10px; line-height:1.6; min-height:38px; }
 #charInfo b { color:#ffd32a; }
 .statgrid { display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px; margin-bottom:12px; }
