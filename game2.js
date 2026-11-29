@@ -580,7 +580,9 @@ function updatePlayer(dt) {
       const spd = (105 + player.spd * 8) * (sprint ? 1.65 : 1) * (inWater ? 0.35 : 1);
       const nx = player.x + ix * spd * dt, ny = player.y + iy * spd * dt;
       if (inWater || (!circleHitsBuilding(nx, player.y, 9) && !riverBlocked(nx, player.y))) player.x = nx;
+      else if (!inLV(nx, player.y) && elapsed - lastBorderMsg > 3) { toast('Вы покинули Латвию / Jūs pametāt Latviju', '#e74c3c'); lastBorderMsg = elapsed; }
       if (inWater || (!circleHitsBuilding(player.x, ny, 9) && !riverBlocked(player.x, ny))) player.y = ny;
+      else if (!inLV(player.x, ny) && elapsed - lastBorderMsg > 3) { toast('Вы покинули Латвию / Jūs pametāt Latviju', '#e74c3c'); lastBorderMsg = elapsed; }
       player.x = clamp(player.x, 16, W - 16); player.y = clamp(player.y, 16, H - 16);
       player.angle = Math.atan2(iy, ix);
       player.anim += dt * (sprint ? 12 : 7);
