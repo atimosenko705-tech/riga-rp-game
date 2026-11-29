@@ -239,6 +239,12 @@ function updatePlayer(dt) {
       player.x = clamp(player.x, 16, W - 16); player.y = clamp(player.y, 16, H - 16);
       player.angle = Math.atan2(iy, ix);
       player.anim += dt * (sprint ? 12 : 7);
+      player.isMoving = true;
+      player.walkTimer = (player.walkTimer || 0) + dt;
+      player.faceDir = Math.abs(iy) >= Math.abs(ix) ? (iy > 0 ? 'down' : 'up') : (ix > 0 ? 'right' : 'left');
+    } else {
+      player.isMoving = false;
+      player.walkTimer = 0;
     }
   }
 

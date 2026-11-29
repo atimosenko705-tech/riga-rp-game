@@ -234,6 +234,7 @@ function render() {
   }
 
   if (!player.car && !player.dead) drawPlayer();
+  if (typeof drawRemotePlayers === 'function') drawRemotePlayers();
 
   ctx.fillStyle = '#ffe28a';
   for (const b of bullets) {
@@ -316,28 +317,45 @@ function drawPed(x, y, angle, skin, cloth, alpha, ring) {
   ctx.globalAlpha = 1;
 }
 
-function drawPlayer() {
-  const { x, y, angle } = player;
-  const c = player.char;
+function drawCharSprite(x, y, skinId, clothes, faceDir, isMoving, walkTimer, nickname, wanted) {
+  const def = SKINS[skinId] || SKINS.A;
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath(); ctx.ellipse(x + 2, y + 4, 9, 6, 0, 0, TAU); ctx.fill();
-  if (player.wanted > 0) {
+  ctx.beginPath(); ctx.ellipse(x + 2, y + 6, 9, 5, 0, 0, TAU); ctx.fill();
+  if (wanted > 0) {
     ctx.strokeStyle = 'rgba(255,71,87,0.6)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(x, y, 15 + Math.sin(elapsed * 4) * 2, 0, TAU); ctx.stroke();
   }
-  ctx.save();
-  ctx.translate(x, y); ctx.rotate(angle);
-  const bob = Math.sin(player.anim) * 1.5;
-  ctx.fillStyle = shade(c.cloth, -40);
-  ctx.beginPath(); ctx.ellipse(-3, -3.4, 3.4, 2.4, 0, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(-3, 3.4, 3.4, 2.4, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = c.cloth;
-  ctx.beginPath(); ctx.ellipse(0, 0, 8, 6.2, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = c.skin;
-  ctx.beginPath(); ctx.arc(5, 0, 4, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#22252c';
-  ctx.beginPath(); ctx.arc(4, 0, 3.2, Math.PI * 0.6, Math.PI * 1.4); ctx.fill();
-  ctx.restore();
+  const dir = faceDir || 'down';
+  const fr = pickCharFrame(def.gender, dir, clothes);
+  let bob = 0;
+  if (isMoving) bob = Math.sin((walkTimer || 0) * 10) * 1;
+  const dx = x - SPR_W / 2, dy = y - SPR_H + 12 + bob;
+  if (fr.img) {
+    ctx.save();
+    if (fr.flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+    ctx.drawImage(fr.img, dx, dy, SPR_W, SPR_H);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#20242e';
+    ctx.fillRect(dx, dy, SPR_W, SPR_H);
+    ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 1;
+    ctx.strokeRect(dx + 0.5, dy + 0.5, SPR_W - 1, SPR_H - 1);
+    ctx.fillStyle = '#9aa3b2';
+    ctx.font = '4px sans-serif'; ctx.textAlign = 'center';
+    const missKey = 'skin_' + skinId;
+    ctx.fillText(SPR.missing[missKey] || (SKIN_DIR + missKey + '.png'), x, y + 2);
+  }
+  if (nickname) {
+    ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    const tw = ctx.measureText(nickname).width;
+    ctx.fillRect(x - tw / 2 - 4, dy - 13, tw + 8, 11);
+    ctx.fillStyle = '#00e5ff';
+    ctx.fillText(nickname, x, dy - 4.5);
+  }
+}
+function drawPlayer() {
+  drawCharSprite(player.x, player.y, player.skin, player.clothes, player.faceDir, player.isMoving, player.walkTimer, player.nickname, player.wanted);
 }
 
 function drawVehicle(v) {

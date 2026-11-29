@@ -14,7 +14,8 @@ Open `index.html` in any modern browser — the game is playable immediately aft
 - **Business economy & territory war** — 16 capturable shops and banks. Capture (pay the price), earn passive income every 60 s, defend your businesses from AI gang attacks ("YOUR BUSINESS UNDER ATTACK"), or attack gang-owned ones to steal them.
 - **Robbery rule** — robbing takes the whole till at once, stops that business's passive income until it is recaptured, and starts a 10-minute robbery cooldown.
 - **6 jobs** — Taxi driver, Policeman, Paramedic, Firefighter, Gangster, Businessman — each with its own missions and salary.
-- **6 characters** — different looks and starting Speed / Strength / Driving stats.
+- **8 characters** — built from player-provided PNG sprite art (`assets/characters/`): skins A–H (Boy Orange, Boy Mohawk Green, Man Bald, Old Man, Girl Red Hair, Girl Ponytail, Girl Brown Hair, Girl Blonde Bun), each exactly 32×48. Front/side/back direction views with mirrored side for left movement, code-driven walk animation (frame switching + bobbing, no GIF), 4 clothes variants (A striped, B orange jacket, C medic with red cross, D police) — police/paramedic jobs auto-equip their uniform. Change skin + clothes anytime from the pause menu.
+- **Optional online sync** — define `window.SUPABASE_URL` + `window.SUPABASE_ANON_KEY` (and create the `riga_players` table) to broadcast skin, clothes, direction, position and walking state; other players are drawn with the exact same sprites and nickname above the head. Unconfigured = fully offline.
 
 ## Controls
 
@@ -32,6 +33,6 @@ Open `index.html` in any modern browser — the game is playable immediately aft
 ## Tech
 
 - Pure HTML5 Canvas 2D rendering with view culling, 2.5D extruded buildings and a prerendered minimap
-- Vanilla ES6, split into `game.js` … `game4.js` (shared top-level scope via plain `<script>` tags)
+- Vanilla ES6, split into `game.js` … `game5.js` (shared top-level scope via plain `<script>` tags)
 - `localStorage` persistence (accounts, wallet, bank, level, owned businesses, wanted level, position)
 - WebAudio-based sound effects, no assets to download

@@ -97,6 +97,7 @@ function openPause() {
   openPanel('pausePanel');
 }
 $('btnResume').onclick = closeAllPanels;
+$('btnSkins').onclick = () => { renderCharSelect(); openPanel('charPanel'); menuOpen = true; };
 $('btnSave').onclick = () => { saveGame(); toast('Game saved'); };
 $('btnLogout').onclick = () => { saveGame(); try { localStorage.removeItem(LS_SESSION); } catch (e) {} location.reload(); };
 $('btnReset').onclick = () => {
@@ -122,6 +123,14 @@ $('btnBankWdr').onclick = () => {
 };
 $('btnJobs').onclick = () => { renderJobs(); openPanel('jobPanel'); };
 $('jobClose').onclick = () => openPanel('pausePanel');
+function applyJobUniform() {
+  for (const cl of CLOTHES_IDS) {
+    if (CLOTHES[cl].job === player.job && player.clothes !== cl) {
+      player.clothes = cl;
+      toast('🧥 Uniform on: ' + CLOTHES[cl].name);
+    }
+  }
+}
 function renderJobs() {
   $('jobList').innerHTML = JOBS.map(j =>
     '<button class="jobopt' + (player.job === j.id ? ' cur' : '') + '" data-job="' + j.id + '"><b>' + j.name + '</b>' +
@@ -131,6 +140,7 @@ function renderJobs() {
     el.onclick = () => {
       player.job = el.dataset.job;
       if (player.job === 'police') player.ap = Math.max(player.ap, 50);
+      applyJobUniform();
       addLog('Job changed: ' + JOB_BY_ID(player.job).name, '#c8b6ff');
       toast('💼 New job: ' + JOB_BY_ID(player.job).name);
       sfx.cash();
@@ -207,46 +217,54 @@ function doAuth() {
 $('btnGuest').onclick = () => enterGame('Guest', defaultSave(), true);
 
 /* ================= character select ================= */
-let selChar = 0;
+let selSkin = 'A', selClothes = 'A';
 function renderCharSelect() {
   const grid = $('charGrid');
   grid.innerHTML = '';
-  for (const c of CHARS) {
+  for (const id of SKIN_IDS) {
+    const def = SKINS[id];
     const card = document.createElement('div');
-    card.className = 'charcard' + (c.id === selChar ? ' sel' : '');
+    card.className = 'charcard' + (id === selSkin ? ' sel' : '');
     const cv = document.createElement('canvas');
-    cv.width = 64; cv.height = 64;
-    drawCharAvatar(cv.getContext('2d'), c);
+    cv.width = 64; cv.height = 96;
+    drawSkinThumb(cv.getContext('2d'), id);
     card.appendChild(cv);
     const nm = document.createElement('div');
-    nm.className = 'nm'; nm.textContent = c.name;
+    nm.className = 'nm'; nm.textContent = def.name + ' (' + id + ')';
     card.appendChild(nm);
-    card.onclick = () => { selChar = c.id; renderCharSelect(); };
+    card.onclick = () => { selSkin = id; renderCharSelect(); };
     grid.appendChild(card);
   }
-  const c = CHARS[selChar];
-  $('charInfo').innerHTML = '<b>' + c.name + '</b> — ' + c.tag + '<br>Speed ' + bars(c.spd) + ' · Strength ' + bars(c.str) + ' · Driving ' + bars(c.drv) + '<br>' + c.desc;
+  const c = SKINS[selSkin];
+  const clBtns = CLOTHES_IDS.map(cl =>
+    '<button class="mid cloth' + (cl === selClothes ? ' sel' : '') + '" data-cl="' + cl + '">' + cl + ' · ' + CLOTHES[cl].name + '</button>'
+  ).join('');
+  $('charInfo').innerHTML = '<b>' + c.name + '</b> — skin ' + selSkin + '<br>Speed ' + bars(c.spd) + ' · Strength ' + bars(c.str) + ' · Driving ' + bars(c.drv) + '<br>' + c.desc +
+    '<br><br><b>CLOTHES:</b><div class="row" id="clothRow">' + clBtns + '</div>';
+  $('charInfo').querySelectorAll('.cloth').forEach(el => {
+    el.onclick = () => { selClothes = el.dataset.cl; renderCharSelect(); };
+  });
 }
 function bars(n) { return '●'.repeat(n) + '○'.repeat(8 - n); }
-function drawCharAvatar(c2, c) {
-  c2.clearRect(0, 0, 64, 64);
-  c2.fillStyle = '#101728'; c2.fillRect(0, 0, 64, 64);
-  c2.fillStyle = 'rgba(0,229,255,0.08)'; c2.fillRect(0, 44, 64, 20);
-  c2.fillStyle = c.cloth;
-  c2.beginPath(); c2.ellipse(32, 42, 14, 16, 0, 0, TAU); c2.fill();
-  c2.fillStyle = c.skin;
-  c2.beginPath(); c2.arc(32, 20, 10, 0, TAU); c2.fill();
-  c2.fillStyle = '#22252c';
-  c2.beginPath(); c2.arc(32, 16, 10, Math.PI, TAU); c2.fill();
-  c2.fillStyle = '#1b1e24';
-  c2.fillRect(26, 19, 3, 3); c2.fillRect(35, 19, 3, 3);
-  c2.fillStyle = 'rgba(0,0,0,0.25)';
-  c2.fillRect(28, 26, 8, 2);
+function drawSkinThumb(c2, id) {
+  c2.clearRect(0, 0, 64, 96);
+  c2.fillStyle = '#101728'; c2.fillRect(0, 0, 64, 96);
+  c2.fillStyle = 'rgba(0,229,255,0.08)'; c2.fillRect(0, 76, 64, 20);
+  const im = SPR.skins['skin_' + id];
+  if (im) {
+    c2.imageSmoothingEnabled = false;
+    c2.drawImage(im, 0, 0, 32, 48, 0, 0, 64, 96);
+  } else {
+    c2.strokeStyle = '#ff4757'; c2.strokeRect(0.5, 0.5, 63, 95);
+    c2.fillStyle = '#9aa3b2'; c2.font = '7px sans-serif'; c2.textAlign = 'center';
+    c2.fillText(SPR.missing['skin_' + id] || SKINS[id].file, 32, 50);
+  }
 }
 
 $('btnStart').onclick = () => {
-  player.char = CHARS[selChar];
-  player.spd = player.char.spd; player.str = player.char.str; player.drv = player.char.drv;
+  player.skin = selSkin; player.clothes = selClothes;
+  const c = SKINS[selSkin];
+  player.spd = c.spd; player.str = c.str; player.drv = c.drv;
   player.maxHp = 70 + player.str * 7.5;
   player.hp = clamp(player.hp, player.maxHp * 0.5, player.maxHp);
   startPlay();
@@ -268,9 +286,11 @@ function applySave(save) {
   player.xp = save.xp || 0;
   player.wanted = save.wanted || 0;
   player.job = save.job || 'none';
-  player.char = CHARS[save.charId] || CHARS[0];
-  selChar = player.char.id;
-  player.spd = player.char.spd; player.str = player.char.str; player.drv = player.char.drv;
+  player.skin = SKINS[save.skin] ? save.skin : (save.charId != null ? (SKIN_IDS[save.charId] || 'A') : 'A');
+  player.clothes = CLOTHES[save.clothes] ? save.clothes : 'A';
+  selSkin = player.skin; selClothes = player.clothes;
+  const sc = SKINS[player.skin];
+  player.spd = sc.spd; player.str = sc.str; player.drv = sc.drv;
   player.maxHp = 70 + player.str * 7.5;
   player.hp = save.hp != null ? clamp(save.hp, 20, player.maxHp) : player.maxHp;
   player.ap = save.ap || 0;
@@ -290,7 +310,7 @@ function saveGame() {
   const bizState = {};
   for (const b of bizs) bizState[b.id] = { o: b.owner, s: b.stopped, v: Math.round(b.stored) };
   users[player.nickname].save = {
-    charId: player.char.id, job: player.job,
+    skin: player.skin, clothes: player.clothes, job: player.job,
     wallet: Math.round(player.wallet), bank: Math.round(player.bank),
     xp: Math.round(player.xp), wanted: player.wanted,
     hp: Math.round(player.hp), ap: Math.round(player.ap),
@@ -328,6 +348,7 @@ setInterval(() => { if (state === 'play') saveGame(); }, 15000);
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') saveGame(); });
 
 /* ================= boot ================= */
+loadSkinAssets();
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
   CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
@@ -365,6 +386,7 @@ function frame(now) {
   lastT = now;
   if (state === 'play') {
     if (!menuOpen) update(dt);
+    if (typeof netUpdate === 'function') netUpdate(dt);
     render();
     renderMinimap();
     updateHud(dt);
