@@ -93,11 +93,12 @@ function openPause() {
     ['Nickname', player.nickname || 'Guest'], ['Level', level()], ['XP', Math.round(player.xp)],
     ['Wallet', fmt$(player.wallet)], ['Bank', fmt$(player.bank)],
     ['Businesses', playerOwnedBizs().length], ['Income/min', fmt$(playerIncomePerMin())],
-    ['Cars owned', player.garage.length],
+    ['Cars owned', player.garage.length], ['Estates', player.estates.length], ['Garage slots', garageCapacity()],
     ['Wanted', player.wanted + '★'], ['Job', JOB_BY_ID(player.job).name],
     ['Kills', kills], ['Robberies', robbed], ['Arrests', arrests], ['Fires out', firesOut],
   ].map(r => '<div>' + r[0] + ' <b>' + r[1] + '</b></div>').join('');
   openPanel('pausePanel');
+  updateSpawnBtn();
 }
 $('btnResume').onclick = closeAllPanels;
 $('btnSkins').onclick = () => { renderCharSelect(); openPanel('charPanel'); menuOpen = true; };
@@ -126,6 +127,10 @@ $('btnBankWdr').onclick = () => {
 };
 $('btnJobs').onclick = () => { renderJobs(); openPanel('jobPanel'); };
 $('jobClose').onclick = () => openPanel('pausePanel');
+$('btnGarage').onclick = () => { renderGarage(); openPanel('garagePanel'); };
+$('btnSpawnAt').onclick = () => { setSpawnAt(player.spawnAt === 'home' ? 'station' : 'home'); updateSpawnBtn(); };
+$('estateClose').onclick = closeAllPanels;
+$('garageClose').onclick = closeAllPanels;
 function applyJobUniform() {
   for (const cl of CLOTHES_IDS) {
     if (CLOTHES[cl].job === player.job && player.clothes !== cl) {
@@ -394,6 +399,129 @@ function enterGame(nick, save, guest) {
   openPanel('charPanel');
   state = 'chars';
 }
+/* ================= real estate + garage menus (Step 5) ================= */
+let estateMenuSpot = null;
+function estateTuneSummary(t) {
+  if (!t) return 'stock';
+  const parts = [];
+  if (t.paintColor) parts.push('<span style="color:' + t.paintColor + '">\u25cf</span> paint');
+  if (t.roofColor) parts.push('roof');
+  if (t.wheels && t.wheels !== 'classic') parts.push(t.wheels + ' wheels');
+  if (t.spoiler && t.spoiler !== 'none') parts.push(t.spoiler);
+  if (t.bumper && t.bumper !== 'standard') parts.push(t.bumper + ' bumper');
+  if (t.neonColor) parts.push('neon');
+  if (t.tint && t.tint !== 'none') parts.push(t.tint + ' tint');
+  if (t.exhaust && t.exhaust !== 'standard') parts.push('sport exhaust');
+  if (t.suspension && t.suspension !== 'normal') parts.push(t.suspension);
+  if (t.vinyl && t.vinyl !== 'none') parts.push('vinyl: ' + t.vinyl);
+  if (t.vinylData) parts.push('custom vinyl');
+  return parts.length ? parts.join(', ') : 'stock';
+}
+function renderEstateMenu(sp) {
+  estateMenuSpot = sp;
+  if (!sp) return;
+  const k = ESTATE_KINDS[sp.estate] || ESTATE_KINDS.apartment;
+  const owned = player.estates.includes(sp.id);
+  $('estateTitle').textContent = sp.name;
+  let h = '<div class="estinfo">' + String(sp.estate).toUpperCase() + ' \u00b7 ' + k.slots + ' garage slot' + (k.slots > 1 ? 's' : '') + '</div>';
+  h += '<div class="estinfo">Price: <b>\u20ac' + sp.price + '</b> \u00b7 Wallet: ' + fmt$(player.wallet) + '</div>';
+  const btns = [];
+  if (owned) {
+    h += '<div class="estinfo owned">\u2714 YOU OWN THIS PROPERTY</div>';
+    h += '<div class="estinfo">Respawn point: <b>' + (player.spawnAt === 'home' ? 'HOME' : 'RIGA CENTRAL STATION') + '</b></div>';
+    btns.push('<button id="estateEnter" class="mid">ENTER HOUSE (rest)</button>');
+    btns.push('<button id="estateSpawnT" class="mid">SPAWN AT: ' + (player.spawnAt === 'home' ? 'STATION' : 'HOME') + '</button>');
+    btns.push('<button id="estateGar" class="mid">GARAGE</button>');
+    btns.push('<button id="estateSell" class="mid danger">SELL (' + fmt$(Math.round(sp.price * 0.6)) + ')</button>');
+  } else {
+    h += '<div class="estinfo">Buying it gives you a garage with ' + k.slots + ' car slot' + (k.slots > 1 ? 's' : '') + '.</div>';
+    btns.push('<button id="estateBuy" class="mid"' + (player.wallet >= sp.price ? '' : ' disabled') + '>BUY FOR \u20ac' + sp.price + '</button>');
+  }
+  $('estateBody').innerHTML = h;
+  $('estateBtns').innerHTML = btns.join('');
+  const w = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+  w('estateBuy', () => { buyEstate(sp.id); renderEstateMenu(sp); updateSpawnBtn(); });
+  w('estateEnter', () => { if (enterHouse(sp)) closeAllPanels(); });
+  w('estateSpawnT', () => { setSpawnAt(player.spawnAt === 'home' ? 'station' : 'home'); updateSpawnBtn(); renderEstateMenu(sp); });
+  w('estateGar', () => { renderGarage(); openPanel('garagePanel'); });
+  w('estateSell', () => { if (sellEstate(sp.id)) { updateSpawnBtn(); closeAllPanels(); } else renderEstateMenu(sp); });
+}
+function renderGarage() {
+  const body = $('garageBody');
+  if (!body) return;
+  const cap = garageCapacity();
+  let h = '';
+  if (cap === 0) {
+    h += '<div class="estinfo warn">You have NO garage / house. Your cars stay EXACTLY where you left them \u2014 follow the orange \u201cYour car\u201d marker on the minimap and walk/drive to it.</div>';
+  } else {
+    const home = ownedEstates()[0];
+    h += '<div class="estinfo">Garage: ' + carsInGarage() + '/' + cap + ' slots used' + (home ? ' \u00b7 ' + home.name : '') + '</div>';
+  }
+  if (!player.garage.length) {
+    h += '<div class="estinfo">No cars yet \u2014 visit a car shop.</div>';
+  } else {
+    h += '<div class="cargrid">';
+    player.garage.forEach((e, i) => {
+      const fuel = e.fuel === undefined ? 100 : e.fuel;
+      const cond = e.cond === undefined ? 100 : e.cond;
+      const inGarage = e.where === 'garage';
+      h += '<div class="carcard">'
+        + '<b>' + String(e.type || '?').toUpperCase() + ' #' + (i + 1) + '</b>'
+        + '<span class="where' + (inGarage ? ' ing' : '') + '">' + (inGarage ? 'IN GARAGE' : 'ON MAP') + '</span>'
+        + '<div class="gbar"><i style="width:' + clamp(fuel, 0, 100) + '%"></i></div>'
+        + '<div class="gbar cond"><i style="width:' + clamp(cond, 0, 100) + '%"></i></div>'
+        + '<div class="tunesum">Fuel ' + Math.round(fuel) + '% \u00b7 Condition ' + Math.round(cond) + '%</div>'
+        + '<div class="tunesum">Tuning: ' + estateTuneSummary(e.tune) + '</div>'
+        + '<div class="row">'
+        + (inGarage
+          ? '<button class="mid" data-gspawn="' + i + '">SPAWN</button>'
+          : '<button class="mid" data-greturn="' + i + '">RETURN TO GARAGE</button>')
+        + '<button class="mid" data-grepair="' + i + '"' + (cond >= 100 ? ' disabled' : '') + '>REPAIR ' + fmt$(Math.round((100 - cond) * 5)) + '</button>'
+        + '<button class="mid" data-grefuel="' + i + '"' + (fuel >= 100 ? ' disabled' : '') + '>REFUEL ' + fmt$(Math.round((100 - fuel) * 1.5)) + '</button>'
+        + '</div></div>';
+    });
+    h += '</div>';
+  }
+  body.innerHTML = h;
+  for (const btn of body.querySelectorAll('[data-gspawn]')) btn.onclick = () => { spawnFromGarage(+btn.getAttribute('data-gspawn')); renderGarage(); };
+  for (const btn of body.querySelectorAll('[data-greturn]')) btn.onclick = () => { returnToGarage(+btn.getAttribute('data-greturn')); renderGarage(); };
+  for (const btn of body.querySelectorAll('[data-grepair]')) btn.onclick = () => { garageRepair(+btn.getAttribute('data-grepair')); renderGarage(); };
+  for (const btn of body.querySelectorAll('[data-grefuel]')) btn.onclick = () => { garageRefuel(+btn.getAttribute('data-grefuel')); renderGarage(); };
+}
+function garageRepair(idx) {
+  const e = player.garage[idx];
+  if (!e) return;
+  const cond = e.cond === undefined ? 100 : e.cond;
+  const missing = Math.round(100 - cond);
+  if (missing <= 0) { toast('Condition is perfect'); return; }
+  const cost = missing * 5;
+  if (player.wallet < cost) { toast('Not enough money \u2014 need ' + fmt$(cost)); beep(180, 0.2, 'square', 0.05); return; }
+  player.wallet -= cost;
+  e.cond = 100;
+  sfx.cash();
+  toast('\u{1F527} Repaired for ' + fmt$(cost));
+  saveGame();
+}
+function garageRefuel(idx) {
+  const e = player.garage[idx];
+  if (!e) return;
+  const fuel = e.fuel === undefined ? 100 : e.fuel;
+  const missing = Math.round(100 - fuel);
+  if (missing <= 0) { toast('Tank is full'); return; }
+  const cost = missing * 1.5;
+  if (player.wallet < cost) { toast('Not enough money \u2014 need ' + fmt$(cost)); beep(180, 0.2, 'square', 0.05); return; }
+  player.wallet -= cost;
+  e.fuel = 100;
+  e.fuelWarn = false;
+  sfx.cash();
+  toast('\u26FD Refueled for ' + fmt$(cost));
+  saveGame();
+}
+function updateSpawnBtn() {
+  const b = $('btnSpawnAt');
+  if (b) b.textContent = player.spawnAt === 'home' ? 'SPAWN AT: HOME' : 'SPAWN AT: STATION';
+}
+
 function applySave(save) {
   save = save || defaultSave();
   player.wallet = save.wallet != null ? save.wallet : 500;
@@ -412,9 +540,18 @@ function applySave(save) {
   player.x = save.x != null ? clamp(save.x, 40, W - 40) : 1800;
   player.y = save.y != null ? clamp(save.y, 40, H - 40) : 1300;
   player.loadApplied = true;
+  player.estates = Array.isArray(save.estates) ? save.estates : [];
+  player.spawnAt = (save.spawnAt === 'home' && player.estates.length > 0) ? 'home' : 'station';
   player.garage = Array.isArray(save.garage) ? save.garage : [];
   for (let i = 0; i < player.garage.length; i++) {
-    if (player.garage[i] && player.garage[i].type) spawnOwnedCar(i, { x: 2070, y: 1000 });
+    const e = player.garage[i];
+    if (!e || !e.type) continue;
+    if (e.where === undefined) e.where = 'map';
+    if (e.fuel === undefined) e.fuel = 100;
+    if (e.cond === undefined) e.cond = 100;
+    if (e.where === 'garage') continue;
+    if (e.pos) spawnOwnedCarNearPos(i, e.pos);
+    else spawnOwnedCar(i, { x: 2070, y: 1000 });
   }
   if (player.job === 'police') player.ap = Math.max(player.ap, 50);
   for (const b of bizs) {
@@ -434,7 +571,7 @@ function saveGame() {
     xp: Math.round(player.xp), wanted: player.wanted,
     hp: Math.round(player.hp), ap: Math.round(player.ap),
     x: Math.round(player.x), y: Math.round(player.y),
-    biz: bizState, garage: player.garage, playtime: Math.round(elapsed),
+    biz: bizState, garage: player.garage, estates: player.estates, spawnAt: player.spawnAt, playtime: Math.round(elapsed),
     created: (users[player.nickname].save && users[player.nickname].save.created) || Date.now(),
   };
   saveUsers(users);
@@ -483,6 +620,7 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 }
 genCity();
 genCarPlaces();
+genEstates();
 genBusinesses();
 spawnParked();
 spawnTrains();

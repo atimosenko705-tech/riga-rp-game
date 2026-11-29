@@ -123,3 +123,16 @@ h2#bizTitle, h2 { font-size:20px; }
 .swatch { width: 22px; height: 22px; border-radius: 5px; border: 2px solid #2b3040; cursor: pointer; padding: 0; }
 .swatch.sel { border-color: #ffd23f; box-shadow: 0 0 6px #ffd23f; }
 .swatch[data-roof=""], .swatch[data-neon=""] { width: auto; background: #222634; color: #dfe4f0; padding: 2px 8px; font-size: 10px; }
+
+/* ===== Step 5: real estate + garage ===== */
+.estinfo { color: #aab4c8; margin: 6px 0; font-size: 13px; }
+.estinfo b { color: #fff; }
+.estinfo.owned { color: #2ecc71; font-weight: bold; }
+.estinfo.warn { color: #ff9f1a; }
+.where { display: inline-block; margin-left: 8px; font-size: 11px; color: #ff9f1a; }
+.where.ing { color: #2ecc71; }
+.gbar { height: 8px; background: #1a2030; border-radius: 4px; margin: 5px 0 2px; overflow: hidden; }
+.gbar i { display: block; height: 100%; background: linear-gradient(90deg, #00e5c0, #2ecc71); }
+.gbar.cond i { background: linear-gradient(90deg, #ff9f1a, #f1c40f); }
+.tunesum { font-size: 11px; color: #8892a6; }
+#estateBtns { flex-wrap: wrap; gap: 8px; }
