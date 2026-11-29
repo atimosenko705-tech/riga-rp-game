@@ -136,7 +136,8 @@ const ED_CATALOG = [
     { kind: 'route_train', label: 'Маршрут поезда / Vilciena maršruts', route: 'train' },
     { kind: 'route_tram', label: 'Маршрут трамвая / Tramvaja maršruts', route: 'tram' },
     { kind: 'route_bus', label: 'Маршрут автобуса / Autobusa maršruts', route: 'bus' },
-    { kind: 'route_trolley', label: 'Маршрут троллейбуса / Trolejbusa maršruts', route: 'trolley' },
+    // TROLLEYBUS DISABLED
+    //     { kind: 'route_trolley', label: 'Маршрут троллейбуса / Trolejbusa maršruts', route: 'trolley' },
   ]},
   { name: 'Природа / Daba', items: [
     { kind: 'river', label: 'Река (рисовать) / Upe (zīmēt)', river: true },
@@ -160,7 +161,8 @@ const ED_CATALOG = [
     { kind: 'v_jeep', label: 'Джип / Džips', vtype: 'jeep' },
     { kind: 'v_truck', label: 'Грузовик / Kravas', vtype: 'truck' },
     { kind: 'v_bus', label: 'Автобус / Autobuss', vtype: 'bus' },
-    { kind: 'v_trolley', label: 'Троллейбус / Trolejbus', vtype: 'trolleybus' },
+    // TROLLEYBUS DISABLED
+    //     { kind: 'v_trolley', label: 'Троллейбус / Trolejbus', vtype: 'trolleybus' },
     { kind: 'v_tram', label: 'Трамвай (3 ваг.) / Tramvajs', vtype: 'tram' },
     { kind: 'v_train', label: 'Поезд / Vilciens', vtype: 'train' },
     { kind: 'v_taxi', label: 'Такси / Taksi', vtype: 'taxi' },
