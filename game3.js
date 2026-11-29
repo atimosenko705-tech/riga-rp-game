@@ -34,42 +34,46 @@ function render() {
     ctx.fillRect(p.x + 8, p.y + 8, p.w - 16, p.h - 16);
   }
 
+  /* water: real-shape Latvia (sea + gulf polygons) */
   ctx.fillStyle = '#1d3a52';
-  if (vr.x1 < SEA_X) ctx.fillRect(vr.x1, vr.y1, Math.min(SEA_X, vr.x2) - vr.x1, vr.y2 - vr.y1);
-  if (vr.y1 < GULF.y2 && vr.x2 > GULF.x1) {
-    const gx1 = Math.max(GULF.x1, vr.x1), gx2 = Math.min(GULF.x2, vr.x2);
-    ctx.fillRect(gx1, vr.y1, gx2 - gx1, Math.min(GULF.y2, vr.y2) - vr.y1);
-  }
-  let rx1 = 0;
-  if (vr.x2 > RIVER.x1) {
-    rx1 = Math.max(RIVER.x1, vr.x1);
-    ctx.fillRect(rx1, RIVER.y1, vr.x2 - rx1, RIVER.y2 - RIVER.y1);
-    ctx.strokeStyle = 'rgba(140,190,230,0.18)';
-    ctx.lineWidth = 2;
-    for (let x = Math.max(RIVER.x1, Math.floor(vr.x1 / 90) * 90); x < Math.min(W, vr.x2); x += 90) {
-      ctx.beginPath();
-      ctx.moveTo(x, RIVER.y1 + 25);
-      ctx.quadraticCurveTo(x + 45, RIVER.y1 + 50, x, RIVER.y1 + 75);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#55565c';
-    ctx.fillRect(rx1, RIVER.y1 - 10, vr.x2 - rx1, 10);
-    ctx.fillRect(rx1, RIVER.y2, vr.x2 - rx1, 10);
+  for (let p = 0; p < WATER_POLYS.length; p++) {
+    const bb = WATER_BBOX[p];
+    if (!vis(bb.x1, bb.y1, bb.x2, bb.y2)) continue;
+    const poly = WATER_POLYS[p];
+    ctx.beginPath();
+    ctx.moveTo(poly[0][0], poly[0][1]);
+    for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
+    ctx.closePath(); ctx.fill();
   }
   if (vis(BEACH.x1, BEACH.y1, BEACH.x2, BEACH.y2)) {
     ctx.fillStyle = '#d9c98d';
     ctx.fillRect(BEACH.x1, BEACH.y1, BEACH.x2 - BEACH.x1, BEACH.y2 - BEACH.y1);
   }
+  /* rivers: bank stroke + water stroke, segment-culled */
+  ctx.lineCap = 'round';
+  for (const rv of RIVERS) {
+    for (let i = 1; i < rv.pts.length; i++) {
+      const ax = rv.pts[i - 1][0], ay = rv.pts[i - 1][1], bx = rv.pts[i][0], by = rv.pts[i][1];
+      const sx1 = Math.min(ax, bx) - rv.w, sy1 = Math.min(ay, by) - rv.w, sx2 = Math.max(ax, bx) + rv.w, sy2 = Math.max(ay, by) + rv.w;
+      if (!vis(sx1, sy1, sx2, sy2)) continue;
+      ctx.strokeStyle = '#55565c'; ctx.lineWidth = rv.w + 16;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.strokeStyle = '#1d3a52'; ctx.lineWidth = rv.w;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    }
+  }
+  ctx.lineCap = 'butt';
 
-  for (const bx of BRIDGES) {
-    if (!vis(bx - 60, RIVER.y1 - 20, bx + 60, RIVER.y2 + 20)) continue;
+  for (const b of BRIDGE_RECTS) {
+    if (!vis(b.x1 - 30, b.y1 - 30, b.x2 + 30, b.y2 + 30)) continue;
+    const bw = b.x2 - b.x1, bh = b.y2 - b.y1;
     ctx.fillStyle = '#5a5c63';
-    ctx.fillRect(bx - ROAD_HALF - 12, RIVER.y1 - 16, (ROAD_HALF + 12) * 2, RIVER.y2 - RIVER.y1 + 32);
+    ctx.fillRect(b.x1 - 12, b.y1 - 12, bw + 24, bh + 24);
     ctx.fillStyle = '#3a3d44';
-    ctx.fillRect(bx - ROAD_HALF, RIVER.y1 - 12, ROAD_HALF * 2, RIVER.y2 - RIVER.y1 + 24);
+    ctx.fillRect(b.x1, b.y1, bw, bh);
     ctx.fillStyle = '#8b8e96';
-    ctx.fillRect(bx - ROAD_HALF - 14, RIVER.y1 - 14, 5, RIVER.y2 - RIVER.y1 + 28);
-    ctx.fillRect(bx + ROAD_HALF + 9, RIVER.y1 - 14, 5, RIVER.y2 - RIVER.y1 + 28);
+    ctx.fillRect(b.x1 - 14, b.y1 - 10, 5, bh + 20);
+    ctx.fillRect(b.x2 + 9, b.y1 - 10, 5, bh + 20);
   }
 
   for (const r of roads) {
@@ -180,6 +184,15 @@ function render() {
       if (!vis(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h)) continue;
       ctx.fillStyle = '#8d8578';
       ctx.fillRect(sp.x, sp.y, sp.w, sp.h);
+    } else if (sp.t === 'busstop') {
+      if (!vis(sp.x - 20, sp.y - 26, sp.x + 20, sp.y + 10)) continue;
+      ctx.fillStyle = '#3d434c';
+      ctx.fillRect(sp.x - 14, sp.y - 16, 28, 12);
+      ctx.fillStyle = '#e8b84a';
+      ctx.fillRect(sp.x - 11, sp.y - 13, 22, 3);
+      ctx.fillStyle = '#5a5c63';
+      ctx.fillRect(sp.x - 13, sp.y - 4, 3, 8);
+      ctx.fillRect(sp.x + 10, sp.y - 4, 3, 8);
     } else if (sp.t === 'citysign') {
       if (!vis(sp.x - 60, sp.y - 40, sp.x + 60, sp.y + 30)) continue;
       ctx.fillStyle = '#5a4632';
@@ -210,11 +223,11 @@ function render() {
   ctx.font = 'bold 20px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(230,200,160,0.5)';
-  if (vis(1600, 1240, 1800, 1310)) ctx.fillText('V E C R Ī G A', 1700, 1300);
+  if (vis(3500, 1850, 3700, 1910)) ctx.fillText('V E C R Ī G A', 3600, 1880);
   ctx.font = 'bold 13px sans-serif';
   ctx.fillStyle = 'rgba(200,210,230,0.35)';
-  if (vis(1700, 2080, 2300, 2115)) ctx.fillText('Mūkusalas iela', 2000, 2105);
-  if (vis(1600, 725, 2000, 760)) ctx.fillText('Brīvības iela', 1800, 750);
+  if (vis(3600, 2650, 4200, 2695)) ctx.fillText('Mūkusalas iela', 3900, 2685);
+  if (vis(3500, 1305, 3900, 1340)) ctx.fillText('Brīvības iela', 3700, 1330);
 
   for (const b of bizs) {
     if (!vis(b.x - 70, b.y - 100, b.x + 70, b.y + 40)) continue;
@@ -741,11 +754,24 @@ function renderMinimapStatic() {
   const s = MMS;
   c.fillStyle = '#31502f'; c.fillRect(0, 0, mmStatic.width, mmStatic.height);
   c.fillStyle = '#1d3a52';
-  c.fillRect(0, 0, SEA_X * s, mmStatic.height);
-  c.fillRect(GULF.x1 * s, 0, (GULF.x2 - GULF.x1) * s, GULF.y2 * s);
+  for (let p = 0; p < WATER_POLYS.length; p++) {
+    const poly = WATER_POLYS[p];
+    c.beginPath();
+    c.moveTo(poly[0][0] * s, poly[0][1] * s);
+    for (let i = 1; i < poly.length; i++) c.lineTo(poly[i][0] * s, poly[i][1] * s);
+    c.closePath(); c.fill();
+  }
+  c.strokeStyle = '#1d3a52'; c.lineCap = 'round';
+  for (const rv of RIVERS) {
+    c.lineWidth = Math.max(1, rv.w * s);
+    c.beginPath();
+    c.moveTo(rv.pts[0][0] * s, rv.pts[0][1] * s);
+    for (let i = 1; i < rv.pts.length; i++) c.lineTo(rv.pts[i][0] * s, rv.pts[i][1] * s);
+    c.stroke();
+  }
+  c.lineCap = 'butt';
   c.fillStyle = '#d9c98d';
   c.fillRect(BEACH.x1 * s, BEACH.y1 * s, (BEACH.x2 - BEACH.x1) * s, (BEACH.y2 - BEACH.y1) * s);
-  c.fillRect(RIVER.x1 * s, RIVER.y1 * s, mmStatic.width - RIVER.x1 * s, (RIVER.y2 - RIVER.y1) * s);
   c.strokeStyle = '#6a655c'; c.lineWidth = 1;
   for (const rt of RAIL_ROUTES) {
     c.beginPath();

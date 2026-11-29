@@ -29,7 +29,7 @@ let edPlacing = null;
 let edMovers = [];
 let edMissionRun = null;
 let ED_ID = 1;
-var ED = { mapW: 4000, mapH: 3000, objects: [], routes: [], missions: [] };
+var ED = { mapW: 9000, mapH: 4000, objects: [], routes: [], missions: [] };
 
 /* ================= admin ================= */
 function adminData() {
@@ -229,7 +229,7 @@ function saveEditorMap() {
 }
 function edParseMap(d) {
   if (!d) return false;
-  ED.mapW = d.mapW || 4000; ED.mapH = d.mapH || 3000;
+  ED.mapW = d.mapW || 9000; ED.mapH = d.mapH || 4000;
   ED.objects = Array.isArray(d.objects) ? d.objects : [];
   ED.routes = Array.isArray(d.routes) ? d.routes : [];
   ED.missions = Array.isArray(d.missions) ? d.missions : [];
@@ -289,8 +289,8 @@ function clearEditorMap() {
   toast('Карта очищена / Karte notīrīta');
 }
 function expandEditorMap() {
-  const nw = Math.min(8000, W + 500), nh = Math.min(6000, H + 500);
-  if (nw === W && nh === H) { toast('Максимум 8000×6000'); return; }
+  const nw = Math.min(10000, W + 500), nh = Math.min(6000, H + 500);
+  if (nw === W && nh === H) { toast('Максимум 10000×6000'); return; }
   edPushUndo();
   W = nw; H = nh;
   ED.mapW = W; ED.mapH = H;
@@ -333,7 +333,7 @@ function edSetupTraffic(v) {
   v.angle = best.o === 'v' ? (sign > 0 ? Math.PI / 2 : -Math.PI / 2) : (sign > 0 ? 0 : Math.PI);
 }
 function applyEditorMap() {
-  W = ED.mapW; H = ED.mapH;
+  W = Math.max(9000, ED.mapW || 9000); H = Math.max(4000, ED.mapH || 4000);
   ED_SOLID.length = 0;
   buildEdWater();
   const keep = [];
