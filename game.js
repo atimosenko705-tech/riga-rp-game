@@ -47,7 +47,7 @@ function saveUsers(u) { try { localStorage.setItem(LS_USERS, JSON.stringify(u));
 function hashPw(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'h' + h.toString(36); }
 function defaultSave() {
   return { skin: 'A', clothes: 'A', job: 'none', wallet: 500, bank: 0, xp: 0, wanted: 0, hp: 100, ap: 0,
-    x: 2000, y: 1500, biz: {}, garage: [], playtime: 0, created: Date.now() };
+    x: 2000, y: 1500, biz: {}, garage: [], estates: [], spawnAt: 'station', playtime: 0, created: Date.now() };
 }
 
 /* ================= skins (player-provided PNG sprites) =================
@@ -289,7 +289,7 @@ const ui = {
   authPanel: $('authPanel'), charPanel: $('charPanel'), pausePanel: $('pausePanel'),
   bizPanel: $('bizPanel'), jobPanel: $('jobPanel'),
 };
-const PANELS = ['authPanel', 'charPanel', 'pausePanel', 'bizPanel', 'jobPanel', 'carPanel', 'tunePanel'];
+const PANELS = ['authPanel', 'charPanel', 'pausePanel', 'bizPanel', 'jobPanel', 'carPanel', 'tunePanel', 'estatePanel', 'garagePanel'];
 
 /* ================= game state ================= */
 let state = 'auth';           // auth | chars | play
@@ -312,6 +312,7 @@ const player = {
   hp: 100, maxHp: 100, ap: 0, car: null, tram: null, skin: 'A', clothes: 'A',
   faceDir: 'down', isMoving: false, walkTimer: 0,
   wallet: 500, bank: 0, xp: 0, wanted: 0, job: 'none', nickname: '', isGuest: false, garage: [],
+  estates: [], spawnAt: 'station',
   attackCd: 0, sprayCd: 0, dead: false, anim: 0, loadApplied: false,
 };
 
@@ -663,7 +664,8 @@ function defaultTune() {
 }
 const CAR_SHOPS = [], TUNING_SPOTS = [];
 function placeCityBuilding(city, name, kind, col, w, h) {
-  const offs = [[-250, 70], [-250, 170], [150, 70], [150, 170], [-250, -190], [150, -190], [70, 260], [-170, 260], [280, -60], [280, 120], [-150, -260], [70, -260]];
+  const offs = [[-250, 70], [-250, 170], [150, 70], [150, 170], [-250, -190], [150, -190], [70, 260], [-170, 260], [280, -60], [280, 120], [-150, -260], [70, -260],
+    [70, 340], [-170, 340], [280, 260], [-280, 260], [280, -260], [-280, -260], [-340, 60], [340, 200], [-160, 440], [60, 440], [-160, -340], [160, -340]];
   for (const o of offs) {
     const bx = city.x + o[0], by = city.y + o[1];
     if (bx < 40 || by < 40 || bx + w > W - 40 || by + h > H - 40) continue;
@@ -697,6 +699,57 @@ function genCarPlaces() {
       if (sp) TUNING_SPOTS.push(sp);
     }
   }
+}
+
+/* ================= real estate + garages (Step 5) =================
+   Apartments (1 garage slot), houses (3 slots), villa (5 slots) across
+   Latvia. Garage entry model: { type, tune, fuel, cond, where, pos }
+   where='garage' -> stored, where='map' -> in world / left on map with
+   pos = last known position for the minimap "Your car" marker. */
+const ESTATE_KINDS = {
+  apartment: { slots: 1, w: 100, h: 60, col: '#8a7a62' },
+  house:     { slots: 3, w: 116, h: 70, col: '#a8825f' },
+  villa:     { slots: 5, w: 132, h: 84, col: '#c9b98a' },
+};
+const ESTATE_DEFS = [
+  { id: 'apt_riga',       kind: 'apartment', name: 'Rīgas Dzīvoklis',      price: 6000,  anchor: { x: 1830, y: 1390 } },
+  { id: 'apt_jurmala',    kind: 'apartment', name: 'Jūrmalas Dzīvoklis',   price: 7500,  anchor: { x: 780,  y: 1330 } },
+  { id: 'apt_daugavpils', kind: 'apartment', name: 'Daugavpils Dzīvoklis', price: 4000,  anchor: { x: 3300, y: 2530 } },
+  { id: 'apt_liepaja',    kind: 'apartment', name: 'Liepājas Dzīvoklis',   price: 4200,  anchor: { x: 590,  y: 2580 } },
+  { id: 'house_riga',     kind: 'house',     name: 'Rīgas Māja',            price: 15000, anchor: { x: 2160, y: 1450 } },
+  { id: 'house_jelgava',  kind: 'house',     name: 'Jelgavas Māja',         price: 11000, anchor: { x: 1890, y: 2310 } },
+  { id: 'house_valmiera', kind: 'house',     name: 'Valmieras Māja',        price: 9000,  anchor: { x: 2980, y: 780 } },
+  { id: 'villa_jurmala',  kind: 'villa',     name: 'Jūrmalas Vila',         price: 30000, anchor: { x: 640,  y: 1180 } },
+];
+const ESTATE_SPOTS = [];
+function genEstates() {
+  ESTATE_SPOTS.length = 0;
+  for (const def of ESTATE_DEFS) {
+    const k = ESTATE_KINDS[def.kind];
+    const spot = placeCityBuilding(def.anchor, def.name, 'estate', k.col, k.w, k.h);
+    if (spot) {
+      spot.id = def.id; spot.estate = def.kind; spot.price = def.price; spot.slots = k.slots;
+      spot.door = { x: spot.x + spot.w / 2, y: spot.y + spot.h + 24 };
+      spot.garage.n = Math.min(6, k.slots + 1);
+      spot.garage.step = Math.max(60, Math.floor(260 / spot.garage.n));
+      ESTATE_SPOTS.push(spot);
+    }
+  }
+  return ESTATE_SPOTS.length;
+}
+function ownedEstates() {
+  return player.estates.map(id => ESTATE_SPOTS.find(s => s.id === id)).filter(Boolean);
+}
+function garageCapacity() {
+  let n = 0;
+  for (const id of player.estates) {
+    const sp = ESTATE_SPOTS.find(s => s.id === id);
+    if (sp) n += sp.slots;
+  }
+  return n;
+}
+function carsInGarage() {
+  return player.garage.filter(e => e && e.where === 'garage').length;
 }
 function spawnTrams() {
   trams.length = 0; TRAM_STOPS.length = 0;

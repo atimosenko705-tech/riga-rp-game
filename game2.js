@@ -27,12 +27,17 @@ function diePlayer() {
   addLog('You died. Hospital bill: ' + fmt$(loss), '#ff6b6b');
   const st = stations.hospital[0];
   if (player.car) {
-    player.car.driver = 'parked'; player.car.speed = 0; player.car = null;
+    const dc = player.car;
+    dc.driver = 'parked'; dc.speed = 0;
+    autoReturnToGarage(dc);
+    player.car = null;
     $('btnCar').textContent = '🚗'; $('btnRun').textContent = 'RUN'; $('btnHorn').classList.add('hidden');
   }
   if (player.tram) { player.tram.driver = 'ai'; player.tram.speed = 50; player.tram.stopT = 0; player.tram = null; }
   setTimeout(() => {
-    if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 80; }
+    const home = homeSpawnPoint();
+    if (home) { player.x = home.x; player.y = home.y; }
+    else if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 80; }
     else { player.x = SPAWN.x; player.y = SPAWN.y; }
     player.hp = player.maxHp; player.ap = 0; player.wanted = 0; player.dead = false;
     if (war) failWar(war.mode === 'gangAttack' ? '' : 'You died — attack failed.');
@@ -47,11 +52,16 @@ function arrestPlayer() {
   beep(200, 0.5, 'sawtooth', 0.08, -100);
   const st = stations.police[0];
   if (player.car) {
-    player.car.driver = 'parked'; player.car.speed = 0; player.car = null;
+    const dc = player.car;
+    dc.driver = 'parked'; dc.speed = 0;
+    autoReturnToGarage(dc);
+    player.car = null;
     $('btnCar').textContent = '🚗'; $('btnRun').textContent = 'RUN'; $('btnHorn').classList.add('hidden');
   }
   if (player.tram) { player.tram.driver = 'ai'; player.tram.speed = 50; player.tram.stopT = 0; player.tram = null; }
-  if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 70; }
+  const home = homeSpawnPoint();
+  if (home) { player.x = home.x; player.y = home.y; }
+  else if (st) { player.x = st.spawn.x + 30; player.y = st.spawn.y + 70; }
   player.wanted = 0; player.hp = player.maxHp;
   if (war && war.mode === 'playerAttack') failWar('Arrested — attack failed.');
 }
@@ -128,6 +138,77 @@ function updateBullets(dt) {
 }
 
 /* ================= car shop + tuning (Step 4b) ================= */
+function autoReturnToGarage(v) {
+  if (!v || v.gid === undefined) return false;
+  const e = player.garage[v.gid];
+  if (!e || carsInGarage() >= garageCapacity()) return false;
+  e.pos = { x: Math.round(v.x), y: Math.round(v.y) };
+  e.where = 'garage';
+  const vi = vehicles.indexOf(v);
+  if (vi >= 0) vehicles.splice(vi, 1);
+  return true;
+}
+function homeSpawnPoint() {
+  if (player.spawnAt !== 'home') return null;
+  const h = ownedEstates()[0];
+  return h ? { x: h.door.x, y: h.door.y + 16 } : null;
+}
+
+/* ================= real estate (Step 5) ================= */
+function nearEstateSpot() {
+  for (const sp of ESTATE_SPOTS) {
+    if (sp.door && dist(player.x, player.y, sp.door.x, sp.door.y) < 110) return sp;
+  }
+  return null;
+}
+function buyEstate(id) {
+  if (state !== 'play') return false;
+  const sp = ESTATE_SPOTS.find(s => s.id === id);
+  if (!sp) return false;
+  if (player.estates.includes(id)) { toast('You already own this property'); return false; }
+  if (player.wallet < sp.price) { toast('Not enough money \u2014 need ' + fmt$(sp.price)); beep(180, 0.2, 'square', 0.05); return false; }
+  player.wallet -= sp.price;
+  player.estates.push(id);
+  addLog('Bought ' + sp.name + ' for \u20ac' + sp.price + ' \u2014 garage slots: ' + sp.slots, '#2ecc71');
+  toast('🏠 ' + sp.name + ' is yours!');
+  sfx.cash();
+  saveGame();
+  return true;
+}
+function sellEstate(id) {
+  const i = player.estates.indexOf(id);
+  if (i < 0) return false;
+  const sp = ESTATE_SPOTS.find(s => s.id === id);
+  const refund = Math.round(sp.price * 0.6);
+  player.estates.splice(i, 1);
+  player.wallet += refund;
+  for (const e of player.garage) {
+    if (e && e.where === 'garage') { e.where = 'map'; e.pos = { x: Math.round(sp.door.x), y: Math.round(sp.door.y + 10) }; }
+  }
+  if (player.spawnAt === 'home' && ownedEstates().length === 0) player.spawnAt = 'station';
+  addLog('Sold ' + sp.name + ' for ' + fmt$(refund) + ' (60% refund).', '#f1c40f');
+  toast('🏠 Sold \u2014 +' + fmt$(refund));
+  sfx.cash();
+  saveGame();
+  return true;
+}
+function enterHouse(sp) {
+  if (!sp || !player.estates.includes(sp.id)) return false;
+  player.hp = player.maxHp;
+  addLog('You rest at home \u2014 health restored.', '#2ecc71');
+  toast('🏠 Health restored');
+  sfx.cash();
+  return true;
+}
+function setSpawnAt(mode) {
+  if (mode !== 'home' && mode !== 'station') return false;
+  if (mode === 'home' && ownedEstates().length === 0) { toast('Buy a home first'); return false; }
+  player.spawnAt = mode;
+  addLog(mode === 'home' ? 'Spawn point set: HOME' : 'Spawn point set: RIGA CENTRAL STATION', '#7ef9ff');
+  saveGame();
+  return true;
+}
+
 function nearShopSpot() {
   for (const sp of CAR_SHOPS) {
     if (sp.zone && dist(player.x, player.y, sp.zone.x, sp.zone.y) < 110) return sp;
@@ -140,15 +221,9 @@ function inTuningZone(x, y) {
   }
   return null;
 }
-function spawnOwnedCar(idx, near) {
-  let base = null, bd = 1e9;
-  for (const sp of CAR_SHOPS) {
-    if (!sp.garage) continue;
-    const d = dist(near.x, near.y, sp.x, sp.y);
-    if (d < bd) { bd = d; base = sp; }
-  }
-  if (!base) return null;
-  const g = base.garage;
+function spawnOwnedCarAt(idx, spot) {
+  if (!spot || !spot.garage || !player.garage[idx]) return null;
+  const g = spot.garage;
   for (let i = 0; i < g.n; i++) {
     const x = g.x + i * g.step, y = g.y;
     if (pointInBuilding(x, y) || riverBlocked(x, y)) continue;
@@ -157,9 +232,75 @@ function spawnOwnedCar(idx, near) {
     if (occupied) continue;
     const v = makeVehicle(player.garage[idx].type, x, y, 0, 'parked');
     v.gid = idx; v.tune = player.garage[idx].tune; v.owner = player.nickname;
+    player.garage[idx].where = 'map';
     return v;
   }
   return null;
+}
+function spawnOwnedCar(idx, near) {
+  let base = null, bd = 1e9;
+  for (const sp of CAR_SHOPS) {
+    if (!sp.garage) continue;
+    const d = dist(near.x, near.y, sp.x, sp.y);
+    if (d < bd) { bd = d; base = sp; }
+  }
+  return base ? spawnOwnedCarAt(idx, base) : null;
+}
+function spawnOwnedCarNearPos(idx, pos) {
+  const e = player.garage[idx];
+  if (!e || !pos) return null;
+  let base = null, bd = 1e9;
+  for (const sp of ESTATE_SPOTS.concat(CAR_SHOPS)) {
+    if (!sp.garage) continue;
+    const d = dist(pos.x, pos.y, sp.x, sp.y);
+    if (d < bd) { bd = d; base = sp; }
+  }
+  if (base && bd < 500) return spawnOwnedCarAt(idx, base);
+  const tryAt = (x, y) => {
+    if (x < 30 || y < 30 || x > W - 30 || y > H - 30) return null;
+    if (pointInBuilding(x, y) || riverBlocked(x, y)) return null;
+    for (const v of vehicles) if (dist(v.x, v.y, x, y) < 40) return null;
+    const v = makeVehicle(e.type, x, y, 0, 'parked');
+    v.gid = idx; v.tune = e.tune; v.owner = player.nickname;
+    e.where = 'map';
+    return v;
+  };
+  let v = tryAt(pos.x, pos.y);
+  if (v) return v;
+  for (let r = 30; r < 420; r += 30) {
+    for (let a = 0; a < TAU; a += TAU / 8) {
+      v = tryAt(pos.x + Math.cos(a) * r, pos.y + Math.sin(a) * r);
+      if (v) return v;
+    }
+  }
+  return null;
+}
+function spawnFromGarage(idx) {
+  const e = player.garage[idx];
+  if (!e) return null;
+  if (e.where !== 'garage') { toast('This car is already on the map \u2014 follow the minimap marker'); return null; }
+  const home = ownedEstates()[0];
+  if (!home) return null;
+  const v = spawnOwnedCarAt(idx, home);
+  if (v) { addLog('Car spawned near ' + home.name, '#2ecc71'); saveGame(); }
+  return v;
+}
+function returnToGarage(idx) {
+  const e = player.garage[idx];
+  if (!e) return false;
+  if (e.where === 'garage') return true;
+  if (carsInGarage() >= garageCapacity()) { toast('Garage is full \u2014 buy a bigger property'); return false; }
+  const vi = vehicles.findIndex(v => v.gid === idx);
+  if (vi >= 0) {
+    const v = vehicles[vi];
+    if (player.car === v) { toast('Exit the car first'); return false; }
+    e.pos = { x: Math.round(v.x), y: Math.round(v.y) };
+    vehicles.splice(vi, 1);
+  }
+  e.where = 'garage';
+  addLog('Car returned to garage.', '#2ecc71');
+  saveGame();
+  return true;
 }
 function buyCar(catId) {
   if (state !== 'play') return null;
@@ -167,9 +308,15 @@ function buyCar(catId) {
   if (!c) return null;
   if (player.wallet < c.price) { toast('Not enough money \u2014 need ' + fmt$(c.price)); beep(180, 0.2, 'square', 0.05); return null; }
   player.wallet -= c.price;
-  player.garage.push({ type: c.type, tune: defaultTune() });
-  const v = spawnOwnedCar(player.garage.length - 1, { x: player.x, y: player.y });
-  addLog('Bought ' + c.name + ' for \u20ac' + c.price + (v ? ' \u2014 delivered to the garage' : ''), '#2ecc71');
+  const entry = { type: c.type, tune: defaultTune(), fuel: 100, cond: 100, where: 'garage', pos: null };
+  player.garage.push(entry);
+  const idx = player.garage.length - 1;
+  let v = null;
+  if (carsInGarage() > garageCapacity()) {
+    entry.where = 'map';
+    v = spawnOwnedCar(idx, { x: player.x, y: player.y });
+  }
+  addLog('Bought ' + c.name + ' for \u20ac' + c.price + (entry.where === 'garage' ? ' \u2014 stored in your garage' : ' \u2014 no garage space, delivered to the street'), '#2ecc71');
   toast('\ud83d\ude97 ' + c.name + ' is yours!');
   sfx.cash();
   saveGame();
@@ -214,7 +361,8 @@ function saveTuning() {
   recomputeTuneCost();
   if (tuning.cost > player.wallet) { toast('Not enough money \u2014 need ' + fmt$(tuning.cost)); beep(180, 0.2, 'square', 0.05); return; }
   player.wallet -= tuning.cost;
-  player.garage[tuning.v.gid] = { type: tuning.v.type, tune: JSON.parse(JSON.stringify(tuning.v.tune)) };
+  const se = player.garage[tuning.v.gid];
+  if (se) se.tune = JSON.parse(JSON.stringify(tuning.v.tune));
   addLog('Tuning saved \u2014 paid ' + fmt$(tuning.cost), '#2ecc71');
   toast('\ud83d\udd27 Tuning saved!');
   sfx.cash();
@@ -226,7 +374,8 @@ function saveTuning() {
 function cancelTuning() {
   if (!tuning) return;
   tuning.v.tune = tuning.orig;
-  player.garage[tuning.v.gid] = { type: tuning.v.type, tune: tuning.orig };
+  const ce = player.garage[tuning.v.gid];
+  if (ce) ce.tune = tuning.orig;
   tuning = null;
   tuneExitCd = 4;
   closeAllPanels();
@@ -262,6 +411,7 @@ function tryEnterExit() {
     if (!pointInBuilding(ex, ey) && !riverBlocked(ex, ey)) { player.x = ex; player.y = ey; }
     else { player.x = v.x; player.y = v.y - v.l / 2 - 20; }
     v.driver = 'parked'; v.speed = 0; player.car = null;
+    if (autoReturnToGarage(v)) addLog('Car returned to your garage.', '#2ecc71');
     $('btnCar').textContent = '🚗'; $('btnHorn').classList.add('hidden'); $('btnRun').textContent = 'RUN';
     return;
   }
@@ -288,6 +438,12 @@ function tryEnterExit() {
     if (shop) {
       openPanel('carPanel');
       if (typeof renderCarShop === 'function') renderCarShop();
+      return;
+    }
+    const es = nearEstateSpot();
+    if (es) {
+      openPanel('estatePanel');
+      if (typeof renderEstateMenu === 'function') renderEstateMenu(es);
       return;
     }
   }
@@ -327,6 +483,12 @@ function updatePlayer(dt) {
   if (player.car) {
     const v = player.car;
     const t = VTYPES[v.type];
+    const ge = (v.gid !== undefined && player.garage[v.gid]) ? player.garage[v.gid] : null;
+    if (ge) {
+      if (ge.where !== 'map') ge.where = 'map';
+      if (ge.fuel === undefined) ge.fuel = 100;
+      if (ge.cond === undefined) ge.cond = 100;
+    }
     let throttle = 0;
     if (keys.KeyW || keys.ArrowUp) throttle = 1;
     else if (keys.KeyS || keys.ArrowDown) throttle = -1;
@@ -337,12 +499,18 @@ function updatePlayer(dt) {
     if (iz.active && Math.abs(iz.x) > 0.15) steer += iz.x;
     steer = clamp(steer, -1, 1);
     const braking = keys.Space || touchState.run;
+    if (ge && ge.fuel <= 0 && throttle !== 0) {
+      throttle = 0;
+      if (!ge.fuelWarn) { ge.fuelWarn = true; toast('\u26FD Out of fuel! Open GARAGE in the pause menu to refuel'); beep(180, 0.3, 'square', 0.05); }
+    }
+    if (ge && ge.fuel > 1) ge.fuelWarn = false;
     const acc = t.acc * (0.8 + player.drv * 0.05);
     if (braking) v.speed *= Math.pow(0.02, dt);
     else if (throttle > 0) v.speed += acc * dt * throttle;
     else if (throttle < 0) v.speed += (v.speed > 0 ? -acc * 2.2 : acc * 0.7) * dt * (-throttle);
     v.speed *= Math.pow(0.5, dt);
-    const maxSp = t.ms * (0.75 + player.drv * 0.05);
+    const condMul = ge ? 0.55 + 0.45 * (ge.cond === undefined ? 100 : ge.cond) / 100 : 1;
+    const maxSp = t.ms * (0.75 + player.drv * 0.05) * condMul;
     v.speed = clamp(v.speed, -maxSp * 0.4, maxSp);
     const grip = clamp(Math.abs(v.speed) / 90, 0, 1);
     v.angle += steer * (2.4 - player.drv * 0.06) * dt * grip * (v.speed < 0 ? -1 : 1) * (braking ? 1.6 : 1);
@@ -358,12 +526,19 @@ function updatePlayer(dt) {
     let blocked = false;
     for (const c of corners) { if (pointInBuilding(c[0], c[1]) || riverBlocked(c[0], c[1])) { blocked = true; break; } }
     if (blocked) {
-      if (Math.abs(v.speed) > 140) damagePlayer(Math.abs(v.speed) * 0.04, 'Crash!');
+      if (Math.abs(v.speed) > 140) {
+        damagePlayer(Math.abs(v.speed) * 0.04, 'Crash!');
+        if (ge) ge.cond = Math.max(0, ge.cond - Math.abs(v.speed) * 0.03);
+      }
       v.speed *= -0.25;
       sfx.hit();
     } else { v.x = nx; v.y = ny; }
     v.x = clamp(v.x, 20, W - 20); v.y = clamp(v.y, 20, H - 20);
     player.x = v.x; player.y = v.y; player.angle = v.angle;
+    if (ge) {
+      ge.pos = { x: Math.round(v.x), y: Math.round(v.y) };
+      if (throttle !== 0 && !braking) ge.fuel = Math.max(0, ge.fuel - dt * (0.25 + Math.abs(v.speed) * 0.0012));
+    }
 
     if (t.fire && attackHeld) trySprayWater();
     if (Math.abs(v.speed) > 60) {

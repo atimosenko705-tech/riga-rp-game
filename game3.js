@@ -268,6 +268,18 @@ function render() {
   if (!player.car && !player.tram && !player.dead) drawPlayer();
   if (typeof drawRemotePlayers === 'function') drawRemotePlayers();
 
+  for (const sp of ESTATE_SPOTS) {
+    if (!player.estates.includes(sp.id)) continue;
+    if (!vis(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h)) continue;
+    const label = '\u{1F3E0} ' + (player.nickname || 'You');
+    ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10,12,20,0.75)';
+    const twE = ctx.measureText(label).width;
+    ctx.fillRect(sp.x + sp.w / 2 - twE / 2 - 6, sp.y - 34, twE + 12, 16);
+    ctx.fillStyle = '#2ecc71';
+    ctx.fillText(label, sp.x + sp.w / 2, sp.y - 22);
+  }
+
   for (const sp of CAR_SHOPS.concat(TUNING_SPOTS)) {
     if (!sp.zone) continue;
     if (dist(player.x, player.y, sp.zone.x, sp.zone.y) > 130) continue;
@@ -278,6 +290,18 @@ function render() {
     ctx.fillRect(sp.zone.x - tw2 / 2 - 6, sp.zone.y - 34, tw2 + 12, 16);
     ctx.fillStyle = sp.kind === 'carshop' ? '#7ef9ff' : '#b967ff';
     ctx.fillText(txt, sp.zone.x, sp.zone.y - 22);
+  }
+
+  for (const sp of ESTATE_SPOTS) {
+    if (!sp.door) continue;
+    if (dist(player.x, player.y, sp.door.x, sp.door.y) > 130) continue;
+    const txt = player.estates.includes(sp.id) ? 'E \u2014 MY HOME' : 'E \u2014 ' + sp.name.toUpperCase() + ' (\u20ac' + sp.price + ')';
+    ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10,12,20,0.75)';
+    const tw3 = ctx.measureText(txt).width;
+    ctx.fillRect(sp.door.x - tw3 / 2 - 6, sp.door.y - 46, tw3 + 12, 16);
+    ctx.fillStyle = '#2ecc71';
+    ctx.fillText(txt, sp.door.x, sp.door.y - 34);
   }
 
   ctx.fillStyle = '#ffe28a';
@@ -737,6 +761,8 @@ function renderMinimapStatic() {
   for (const sp of CAR_SHOPS) c.fillRect(sp.x * s - 2, sp.y * s - 2, 4, 4);
   c.fillStyle = '#b967ff';
   for (const sp of TUNING_SPOTS) c.fillRect(sp.x * s - 2, sp.y * s - 2, 4, 4);
+  c.fillStyle = '#e8d9a0';
+  for (const sp of ESTATE_SPOTS) c.fillRect(sp.x * s - 2, sp.y * s - 2, 4, 4);
   c.fillStyle = '#454a54';
   for (const r of roads) {
     if (r.o === 'v') c.fillRect((r.c - ROAD_HALF) * s, r.a * s, Math.max(1, ROAD_HALF * 2 * s), (r.b - r.a) * s);
@@ -761,6 +787,19 @@ function renderMinimap() {
     mmx.fillStyle = b.owner === null ? '#9aa7bf' : b.owner === 'player' ? '#2ecc71' : GANGS[b.owner].color;
     const r = war && war.biz === b ? 3.5 : 2.5;
     mmx.fillRect(b.x * s - r, b.y * s - r, r * 2, r * 2);
+  }
+  mmx.fillStyle = '#2ecc71';
+  for (const sp of ESTATE_SPOTS) {
+    if (player.estates.includes(sp.id)) mmx.fillRect(sp.x * s - 3, sp.y * s - 3, 6, 6);
+  }
+  for (let i = 0; i < player.garage.length; i++) {
+    const e = player.garage[i];
+    if (!e || e.where === 'garage' || !e.pos) continue;
+    if (vehicles.some(v => v.gid === i)) continue;
+    mmx.fillStyle = '#ff9f1a';
+    mmx.fillRect(e.pos.x * s - 2.5, e.pos.y * s - 2.5, 5, 5);
+    mmx.strokeStyle = '#ffffff'; mmx.lineWidth = 0.8;
+    mmx.strokeRect(e.pos.x * s - 2.5, e.pos.y * s - 2.5, 5, 5);
   }
   mmx.fillStyle = '#4fa3ff';
   for (const c of cops) mmx.fillRect(c.x * s - 1.5, c.y * s - 1.5, 3, 3);
