@@ -131,7 +131,7 @@ const GANGS = [
 ];
 
 /* ================= world: whole Latvia ================= */
-const W = 4000, H = 3000;
+let W = 4000, H = 3000;
 const ROAD_HALF = 30, SIDEWALK = 16, LANE = 14;
 
 const RIVER = { x1: 1350, y1: 1850, y2: 1950 };        /* Daugava through Riga, flows east */
@@ -351,7 +351,7 @@ function onBridge(x, y) {
   for (const bx of BRIDGES) if (Math.abs(x - bx) < ROAD_HALF + 12) return true;
   return false;
 }
-function riverBlocked(x, y) { return (inRiver(x, y) && !onBridge(x, y)) || inSea(x, y); }
+function riverBlocked(x, y) { return edWaterBlocked(x, y) || (inRiver(x, y) && !onBridge(x, y)) || inSea(x, y); }
 function rectHitsRoad(x, y, w, h) {
   const m = ROAD_HALF + SIDEWALK + 4;
   for (const r of roads) {
@@ -360,13 +360,32 @@ function rectHitsRoad(x, y, w, h) {
   }
   return false;
 }
+/* Step 7: editor-placed solids + water (collision for admin-placed objects) */
+const ED_SOLID = [];
+const ED_WATER = [];
+function edSolidHit(x, y, r) {
+  for (const s of ED_SOLID) {
+    if (s.t === 'c') { if (dist(x, y, s.x, s.y) < r + s.r) return true; }
+    else { const cx = clamp(x, s.x, s.x + s.w), cy = clamp(y, s.y, s.y + s.h); if (dist(x, y, cx, cy) < r) return true; }
+  }
+  return false;
+}
+function edWaterBlocked(x, y) {
+  for (const w of ED_WATER) if (x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h) return true;
+  return false;
+}
 function pointInBuilding(x, y) {
+  for (const s of ED_SOLID) {
+    if (s.t === 'r' && x > s.x && x < s.x + s.w && y > s.y && y < s.y + s.h) return { ed: true };
+    if (s.t === 'c' && dist(x, y, s.x, s.y) < s.r) return { ed: true };
+  }
   for (const b of buildings) {
     if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return b;
   }
   return null;
 }
 function circleHitsBuilding(x, y, r) {
+  if (edSolidHit(x, y, r)) return true;
   for (const b of buildings) {
     const cx = clamp(x, b.x, b.x + b.w), cy = clamp(y, b.y, b.y + b.h);
     if (dist(x, y, cx, cy) < r) return true;

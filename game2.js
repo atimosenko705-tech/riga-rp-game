@@ -172,6 +172,7 @@ function buyEstate(id) {
   addLog('Bought ' + sp.name + ' for \u20ac' + sp.price + ' \u2014 garage slots: ' + sp.slots, '#2ecc71');
   toast('🏠 ' + sp.name + ' is yours!');
   sfx.cash();
+  if (typeof chatSysMsg === 'function') chatSysMsg((player.nickname || 'Someone') + ' \u043a\u0443\u043f\u0438\u043b ' + sp.name);
   saveGame();
   return true;
 }
@@ -1068,6 +1069,8 @@ function update(dt) {
   updateWar(dt);
   updateGangs(dt);
   updateMissions(dt);
+  if (typeof updateEdRoutes === 'function') updateEdRoutes(dt);
+  if (typeof updateEdMissions === 'function') updateEdMissions(dt);
 
   for (let i = floaters.length - 1; i >= 0; i--) {
     const f = floaters[i];

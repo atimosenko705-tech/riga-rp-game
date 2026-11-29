@@ -20,16 +20,18 @@ window.addEventListener('keyup', e => { keys[e.code] = false; });
 
 function onKeyPress(code) {
   if (state !== 'play') return;
-  if (code === 'KeyE') tryEnterExit();
+  if (code === 'KeyE') { if (typeof edTryMission === 'function' && edTryMission()) return; tryEnterExit(); }
   else if (code === 'KeyH') honk();
   else if (code === 'KeyJ') doAttack();
-  else if (code === 'KeyT') { if (typeof openChat === 'function') openChat(); }
+  else if (code === 'KeyT') { if (typeof toggleChat === 'function') toggleChat(); else if (typeof openChat === 'function') openChat(); }
   else if (code === 'KeyB') { const b = nearbyBiz(95); if (b) openBizMenu(b); else toast('Stand near a shop or bank'); }
-  else if (code === 'Escape') { if (menuOpen) closeAllPanels(); else openPause(); }
+  else if (code === 'F1') { if (typeof toggleEditor === 'function') toggleEditor(); }
+  else if (code === 'Escape') { if (typeof chatIsOpen === 'function' && chatIsOpen()) closeChat(); else if (menuOpen) closeAllPanels(); else openPause(); }
 }
 
 canvas.addEventListener('mousedown', e => {
   if (state !== 'play') return;
+  if (typeof editorActive !== 'undefined' && editorActive) return;
   ensureAudio();
   if (e.button === 0) { attackHeld = true; doAttack(); }
 });
@@ -646,7 +648,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
   if (state === 'play') {
-    if (!menuOpen) update(dt);
+    if (!menuOpen) { if (typeof editorActive !== 'undefined' && editorActive && typeof updateEditor === 'function') updateEditor(dt); else update(dt); }
     if (typeof netUpdate === 'function') netUpdate(dt);
     render();
     renderMinimap();

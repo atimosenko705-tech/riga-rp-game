@@ -343,6 +343,9 @@ function render() {
     ctx.fillStyle = 'rgba(10,16,48,0.28)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
+
+  if (typeof renderEditorWorld === 'function') renderEditorWorld();
+  if (typeof editorActive !== 'undefined' && editorActive && typeof renderEditorUI === 'function') renderEditorUI();
 }
 
 function drawMarker(x, y, color) {
@@ -728,10 +731,12 @@ function roundRectPath(x, y, w, h, r) {
 /* ================= minimap ================= */
 const mmc = document.getElementById('minimap');
 const mmx = mmc.getContext('2d');
-const MMS = 200 / W;
+let MMS = 200 / W;
 const mmStatic = document.createElement('canvas');
 mmStatic.width = 200; mmStatic.height = Math.round(H * MMS);
 function renderMinimapStatic() {
+  MMS = 200 / W;
+  mmStatic.width = 200; mmStatic.height = Math.max(1, Math.round(H * MMS));
   const c = mmStatic.getContext('2d');
   const s = MMS;
   c.fillStyle = '#31502f'; c.fillRect(0, 0, mmStatic.width, mmStatic.height);
@@ -778,6 +783,7 @@ function renderMinimapStatic() {
     c.font = city.big ? 'bold 8px sans-serif' : '6px sans-serif';
     c.fillText(city.name, city.x * s, city.y * s - 4);
   }
+  if (typeof edDrawMinimap === 'function') edDrawMinimap(c, s);
 }
 function renderMinimap() {
   mmx.clearRect(0, 0, mmc.width, mmc.height);

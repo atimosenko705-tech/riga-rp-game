@@ -23,6 +23,7 @@
     <div class="pill clock" id="hudClock">08:00</div>
     <div class="pill job" id="hudJob">Unemployed</div>
     <div class="pill online" id="hudOnline">👥 1</div>
+    <button id="btnChatTop" class="iconbtn chatbtn" title="Chat (T)">💬 <span id="chatBtnLabel">Чат / Čats</span></button>
     <button id="btnPause" class="iconbtn" title="Pause">❚❚</button>
   </div>
   <div id="bars">
@@ -32,7 +33,49 @@
   <canvas id="minimap" width="200" height="152"></canvas>
 </div>
 
-<input id="chatInput" class="hidden" type="text" maxlength="90" placeholder="Chat... ENTER send · ESC close" autocomplete="off">
+<div id="chatWin" class="hidden">
+  <div id="chatTabs">
+    <button id="tabWorld" class="ctab cur">Мировой / Pasaule</button>
+    <button id="tabPriv" class="ctab">Приватный / Privāts<span id="privDot" class="reddot hidden"></span></button>
+    <button id="chatCloseBtn" class="cx" title="Close">✕</button>
+  </div>
+  <div id="worldPane" class="cpane">
+    <div id="worldMsgs" class="cmsgs"></div>
+    <div class="crow"><input id="chatInput" type="text" maxlength="90" placeholder="Написать всем... / Rakstīt visiem..." autocomplete="off"><button id="chatSend" class="csend">➤</button></div>
+  </div>
+  <div id="privPane" class="cpane hidden">
+    <div id="privMain">
+      <div id="privList" class="cplist"></div>
+      <div id="privConv">
+        <div id="privEmpty">Выбери игрока слева, чтобы написать ему</div>
+        <div id="privMsgs" class="cmsgs hidden"></div>
+        <div class="crow hidden" id="privInputRow"><input id="privInput" type="text" maxlength="90" placeholder="" autocomplete="off"><button id="privBlock" class="cblock" title="Block">🚫</button><button id="privSend" class="csend">➤</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- ===== Editor (admin only, Step 7) ===== -->
+<div id="edTop" class="hidden">
+  <button id="edSave" class="edbtn">💾 Сохранить / Saglabāt</button>
+  <button id="edLoad" class="edbtn">📂 Загрузить / Ielādēt</button>
+  <button id="edClear" class="edbtn">🗑 Очистить / Notīrīt</button>
+  <button id="edExit" class="edbtn">✖ Выход / Izeja</button>
+  <span id="edMapSize" class="edinfo">4000×3000</span>
+  <button id="edExpand" class="edbtn">⤢ Расширить / Paplašināt</button>
+  <button id="edGridBtn" class="edbtn"># Сетка / Režģis</button>
+  <button id="edSnapBtn" class="edbtn">▸ Привязка / Pietspringt</button>
+  <button id="edLeftToggle" class="edbtn">◀</button>
+  <button id="edRightToggle" class="edbtn">▶</button>
+</div>
+<div id="edLeft" class="hidden">
+  <div id="edCats"></div>
+  <div id="edItems"></div>
+</div>
+<div id="edRight" class="hidden">
+  <h3>Свойства / Īpašības</h3>
+  <div id="edProps"></div>
+</div>
+
 <div id="log"></div>
 <div id="banner" class="hidden"><span id="bannerText"></span></div>
 <div id="toast" class="hidden"></div>
@@ -68,6 +111,20 @@
     <div id="authError" class="error hidden"></div>
     <button id="btnAuth" class="big">PLAY</button>
     <button id="btnGuest" class="ghost">▶ Play as guest (no save)</button>
+    <button id="btnAdmin" class="ghost">⚙ Админ / Admin</button>
+  </div>
+
+  <div class="panel hidden" id="adminPanel">
+    <h2>АДМИН / ADMIN</h2>
+    <label>Имя / Name
+      <input id="inAdminName" type="text" maxlength="16" autocomplete="off" placeholder="admin">
+    </label>
+    <label>Пароль / Password
+      <input id="inAdminPass" type="password" maxlength="32" placeholder="••••••">
+    </label>
+    <div id="adminError" class="error hidden"></div>
+    <button id="btnAdminLogin" class="big">Войти / Ieiet</button>
+    <button id="adminBack" class="ghost">BACK</button>
   </div>
 
   <div class="panel wide hidden" id="charPanel">
@@ -152,5 +209,6 @@
 <script src="game3.js"></script>
 <script src="game4.js"></script>
 <script src="game5.js"></script>
+<script src="game6.js"></script>
 </body>
 </html>
