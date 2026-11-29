@@ -664,6 +664,14 @@ function updatePolice(dt) {
 }
 
 /* ================= main update ================= */
+function updateTrains(dt) {
+  for (const t of trains) {
+    t.x += t.dir * t.speed * dt;
+    if (t.dir > 0 && t.x - t.total > W + 200) t.x = -200;
+    else if (t.dir < 0 && t.x + t.total < -200) t.x = W + 200;
+  }
+}
+
 function update(dt) {
   elapsed += dt;
   gameTime = (gameTime + dt * 60) % 1440;
@@ -671,6 +679,7 @@ function update(dt) {
   if (incomeTimer >= 60) { incomeTimer -= 60; incomeTick(); }
 
   updatePlayer(dt);
+  updateTrains(dt);
 
   for (const v of vehicles) {
     if (v.driver === 'ai') updateTrafficCar(v, dt);
