@@ -15,11 +15,20 @@ function viewRect() {
 
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#2b372a';
+  ctx.fillStyle = '#1d3a52';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   worldToScreen();
   const vr = viewRect();
   const vis = (x1, y1, x2, y2) => x2 > vr.x1 && x1 < vr.x2 && y2 > vr.y1 && y1 < vr.y2;
+
+  /* land: REAL Latvia border polygon from latvia.geojson (outside = sea) */
+  if (vis(LV_BB.x1, LV_BB.y1, LV_BB.x2, LV_BB.y2)) {
+    ctx.fillStyle = '#2b372a';
+    ctx.beginPath();
+    ctx.moveTo(LV_BORDER[0][0], LV_BORDER[0][1]);
+    for (let i = 1; i < LV_BORDER.length; i++) ctx.lineTo(LV_BORDER[i][0], LV_BORDER[i][1]);
+    ctx.closePath(); ctx.fill();
+  }
 
   for (const blk of blocks) {
     if (!vis(blk.x1, blk.y1, blk.x2, blk.y2)) continue;
@@ -34,17 +43,6 @@ function render() {
     ctx.fillRect(p.x + 8, p.y + 8, p.w - 16, p.h - 16);
   }
 
-  /* water: real-shape Latvia (sea + gulf polygons) */
-  ctx.fillStyle = '#1d3a52';
-  for (let p = 0; p < WATER_POLYS.length; p++) {
-    const bb = WATER_BBOX[p];
-    if (!vis(bb.x1, bb.y1, bb.x2, bb.y2)) continue;
-    const poly = WATER_POLYS[p];
-    ctx.beginPath();
-    ctx.moveTo(poly[0][0], poly[0][1]);
-    for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
-    ctx.closePath(); ctx.fill();
-  }
   if (vis(BEACH.x1, BEACH.y1, BEACH.x2, BEACH.y2)) {
     ctx.fillStyle = '#d9c98d';
     ctx.fillRect(BEACH.x1, BEACH.y1, BEACH.x2 - BEACH.x1, BEACH.y2 - BEACH.y1);
@@ -223,11 +221,11 @@ function render() {
   ctx.font = 'bold 20px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(230,200,160,0.5)';
-  if (vis(3500, 1850, 3700, 1910)) ctx.fillText('V E C R Ī G A', 3600, 1880);
+  if (vis(3545, 1720, 3745, 1780)) ctx.fillText('V E C R Ī G A', 3645, 1750);
   ctx.font = 'bold 13px sans-serif';
   ctx.fillStyle = 'rgba(200,210,230,0.35)';
-  if (vis(3600, 2650, 4200, 2695)) ctx.fillText('Mūkusalas iela', 3900, 2685);
-  if (vis(3500, 1305, 3900, 1340)) ctx.fillText('Brīvības iela', 3700, 1330);
+  if (vis(3645, 2520, 4245, 2565)) ctx.fillText('Mūkusalas iela', 3945, 2555);
+  if (vis(3545, 1175, 3945, 1210)) ctx.fillText('Brīvības iela', 3745, 1200);
 
   for (const b of bizs) {
     if (!vis(b.x - 70, b.y - 100, b.x + 70, b.y + 40)) continue;
@@ -752,15 +750,13 @@ function renderMinimapStatic() {
   mmStatic.width = 200; mmStatic.height = Math.max(1, Math.round(H * MMS));
   const c = mmStatic.getContext('2d');
   const s = MMS;
-  c.fillStyle = '#31502f'; c.fillRect(0, 0, mmStatic.width, mmStatic.height);
-  c.fillStyle = '#1d3a52';
-  for (let p = 0; p < WATER_POLYS.length; p++) {
-    const poly = WATER_POLYS[p];
-    c.beginPath();
-    c.moveTo(poly[0][0] * s, poly[0][1] * s);
-    for (let i = 1; i < poly.length; i++) c.lineTo(poly[i][0] * s, poly[i][1] * s);
-    c.closePath(); c.fill();
-  }
+  c.fillStyle = '#1d3a52'; c.fillRect(0, 0, mmStatic.width, mmStatic.height);
+  /* land: REAL Latvia border polygon from latvia.geojson */
+  c.fillStyle = '#31502f';
+  c.beginPath();
+  c.moveTo(LV_BORDER[0][0] * s, LV_BORDER[0][1] * s);
+  for (let i = 1; i < LV_BORDER.length; i++) c.lineTo(LV_BORDER[i][0] * s, LV_BORDER[i][1] * s);
+  c.closePath(); c.fill();
   c.strokeStyle = '#1d3a52'; c.lineCap = 'round';
   for (const rv of RIVERS) {
     c.lineWidth = Math.max(1, rv.w * s);
