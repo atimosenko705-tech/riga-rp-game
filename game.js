@@ -194,7 +194,44 @@ const CITIES = [
   { name: 'BAUSKA', x: 4145, y: 2620 },
   { name: 'MADONA', x: 6575, y: 1917 },
   { name: 'JEKABPILS', x: 6115, y: 2470 },
+  { name: 'LUDZA', x: 8408, y: 2417 },
+  { name: 'KRASLAVA', x: 7742, y: 3480 },
+  { name: 'AL\u016aKSNE', x: 7364, y: 967 },
+  { name: 'GULBENE', x: 7218, y: 1367 },
+  { name: 'BALVI', x: 7825, y: 1450 },
+  { name: 'DOBELE', x: 2934, y: 2300 },
+  { name: 'AIZKRAUKLE', x: 5219, y: 2333 },
 ];
+
+/* villages along the highways: main street, 5-15 houses, shop, bus stop, name sign */
+const VILLAGES = [
+  { name: '\u0100da\u017ei', x: 4550, y: 1430 },
+  { name: 'Saulkrasti', x: 4400, y: 1233 },
+  { name: 'Olaine', x: 3300, y: 2140 },
+  { name: 'Skrunda', x: 1307, y: 2100 },
+  { name: 'Ug\u0101le', x: 1270, y: 1480 },
+  { name: 'Ik\u0161\u0137ile', x: 4640, y: 2160 },
+  { name: 'Lielv\u0101rde', x: 5000, y: 2160 },
+  { name: 'P\u013cavi\u0146as', x: 5740, y: 2380 },
+  { name: 'Il\u016bkste', x: 6682, y: 3360 },
+  { name: 'Karsava', x: 8148, y: 2060 },
+  { name: 'Vi\u013c\u0101ni', x: 7504, y: 2380 },
+  { name: 'Prei\u013ci', x: 7151, y: 2620 },
+  { name: 'St\u0101meriena', x: 6805, y: 1700 },
+  { name: 'Kandava', x: 2306, y: 1600 },
+  { name: 'T\u011brvete', x: 2684, y: 2660 },
+];
+
+/* roundabouts at big crossroads: circular ring road + grass island */
+const ROUNDABOUTS = [
+  { x: 4145, y: 1950, r: 62 },   /* R\u012bga centre */
+  { x: 3420, y: 2180, r: 62 },   /* Jelgava centre */
+  { x: 6647, y: 3480, r: 62 },   /* Daugavpils centre */
+  { x: 320, y: 2233, r: 62 },    /* Liep\u0101ja centre */
+];
+
+/* street name pool for towns/villages */
+const STREET_NAMES = ['Skolas iela', 'Parks iela', 'Dzirnavu iela', 'Jaun\u0101 iela', 'B\u0113rzu iela', 'Kalna iela', 'Celtnieku iela', 'Stacijas iela', 'Daugavas iela', 'Rajona iela'];
 
 /* highways: waypoint chains expanded to axis-aligned staircase segments
    A6 Riga-Daugavpils, A9 Riga-Liepaja, A10 Riga-Ventspils, A1/A2 north,
@@ -203,12 +240,19 @@ const HIGHWAY_CHAINS = [
   { n: 'A2', pts: [[4345, 1550], [4870, 1550], [4870, 1417]] },
   { n: 'A1', pts: [[4870, 1417], [5387, 1417], [5387, 1150], [5572, 1150], [5572, 767]] },
   { n: 'A6', pts: [[4345, 1950], [4553, 1950], [4553, 2500], [6115, 2500], [6115, 3480], [6927, 3480]] },
-  { n: 'A12', pts: [[6115, 2500], [6115, 1917], [6575, 1917], [6575, 2500], [7915, 2500]] },
+  { n: 'A12', pts: [[6115, 2500], [6115, 1917], [6575, 1917], [6575, 2500], [7915, 2500], [7915, 2183], [8148, 2183], [8148, 2417], [8408, 2417]] },
   { n: 'A9', pts: [[3545, 1950], [3420, 1950], [3420, 2180], [1956, 2180], [1956, 2233], [320, 2233], [320, 2483]] },
   { n: 'A8', pts: [[3545, 1750], [3268, 1750]] },
   { n: 'A7', pts: [[4145, 1950], [4145, 2620]] },
   { n: 'A10', pts: [[3545, 1750], [2774, 1750], [2774, 1717], [2079, 1717], [2079, 1267], [900, 1267], [900, 1080]] },
   { n: 'A11', pts: [[900, 1080], [900, 1717], [1319, 1717], [1319, 2233]] },
+  /* regional roads to the new cities (real Latvian P-numbering) */
+  { n: 'P37', pts: [[6575, 1917], [6575, 1583], [7218, 1583], [7218, 1367]] },   /* Madona-Gulbene */
+  { n: 'P40', pts: [[7218, 1367], [7364, 1367], [7364, 967]] },                  /* Gulbene-Aluksne */
+  { n: 'P43', pts: [[7364, 967], [7825, 967], [7825, 1450]] },                   /* Aluksne-Balvi */
+  { n: 'P60', pts: [[6927, 3480], [7742, 3480]] },                               /* Daugavpils-Kraslava */
+  { n: 'P103', pts: [[2934, 2180], [2934, 2300]] },                              /* A9-Dobele */
+  { n: 'P104', pts: [[5219, 2500], [5219, 2333]] },                              /* A6-Aizkraukle */
 ];
 function pushHighwayChain(pts) {
   for (let i = 0; i < pts.length - 1; i++) {
@@ -558,10 +602,13 @@ function genCity() {
     genTown(city);
   }
 
+  fixVillages();
+  for (const v of VILLAGES) genVillage(v);
+
   buildBridges();
 
   /* Latvia is ~50% forest: dense tree cover between cities */
-  for (let i = 0; i < 7000; i++) {
+  for (let i = 0; i < 12000; i++) {
     const x = rand(60, W - 60), y = rand(60, H - 60);
     if (x > 3465 && x < 4425 && y > 1070 && y < 2650) continue;
     if (inWater(x, y)) continue;
@@ -574,6 +621,47 @@ function genCity() {
     if (nearRoad) continue;
     trees.push({ x, y, r: rand(8, 15) });
   }
+
+  for (const ra of ROUNDABOUTS) trees.push({ x: ra.x, y: ra.y, r: 16 });
+
+  sweepBuildingsOffRoads();
+  assignDoors();
+}
+
+/* villages were hand-placed near highways: snap each onto a real road spot
+   that is dry, inside the border and as far as possible from city cores, so
+   village streets never sweep city houses */
+function fixVillages() {
+  for (const v of VILLAGES) {
+    let best = null;
+    for (let dy = -600; dy <= 600; dy += 20) for (let dx = -600; dx <= 600; dx += 20) {
+      const x = v.x + dx, y = v.y + dy;
+      if (!segAtPoint(x, y) || inWater(x, y)) continue;
+      const dc = Math.min(...CITIES.map(c => dist(x, y, c.x, c.y)));
+      const score = (dc >= 780 ? 0 : (780 - dc) * 10) + Math.hypot(dx, dy);
+      if (!best || score < best[2]) best = [x, y, score];
+    }
+    if (best) { v.x = Math.round(best[0]); v.y = Math.round(best[1]); }
+  }
+}
+
+/* towns whose local streets would reach a neighbouring town's core get their
+   span trimmed - a road pushed after another town's houses would get those
+   houses swept off the map (Aluksne/Gulbene are only ~426px apart) */
+function trimRoadFromCities(o, c, a, b, self) {
+  for (const oc of CITIES) {
+    if (oc === self) continue;
+    const perp = o === 'v' ? c - oc.x : c - oc.y;
+    if (Math.abs(perp) >= 510) continue;
+    const reach = Math.sqrt(510 * 510 - perp * perp);
+    const fc = o === 'v' ? oc.y : oc.x;
+    const f1 = fc - reach, f2 = fc + reach;
+    if (f1 <= a && f2 >= b) return null;
+    if (b > f1 && b < f2) b = f1;
+    if (a < f2 && a > f1) a = f2;
+    if (b - a < 120) return null;
+  }
+  return [a, b];
 }
 
 function genTown(city) {
@@ -590,8 +678,12 @@ function genTown(city) {
       const x = r.o === 'v' ? r.c : m, y = r.o === 'v' ? m : r.c;
       if (inWater(x, y)) wet = true;
     }
+    if (!wet) {
+      const tr = trimRoadFromCities(r.o, r.c, r.a, r.b, city);
+      if (!tr) wet = true; else { r.a = tr[0]; r.b = tr[1]; }
+    }
     if (wet) continue;
-    roads.push({ o: r.o, c: r.c, a: r.a, b: r.b, cross: [] });
+    roads.push({ o: r.o, c: r.c, a: r.a, b: r.b, cross: [], local: true });
   }
   const defs = [
     { name: city.name + ' Stacija', kind: null, col: '#6e5b45' },
@@ -627,7 +719,8 @@ function genTown(city) {
   /* river/road-squeezed towns (e.g. Bauska between A7 + Lielupe): dense scan,
      nearest valid spots to the centre first */
   const nearCnt = buildings.filter(b => Math.abs(b.x + b.w / 2 - city.x) < 460 && Math.abs(b.y + b.h / 2 - city.y) < 460).length;
-  if (placed < target && nearCnt < 12) {
+  if (nearCnt < 12) {
+    const cap = Math.max(target, placed + (12 - nearCnt));
     const cands = [];
     for (let yy = city.y - 600; yy <= city.y + 600; yy += 20) {
       for (let xx = city.x - 600; xx <= city.x + 600; xx += 20) {
@@ -641,14 +734,123 @@ function genTown(city) {
     cands.sort((p, q) => p[2] - q[2]);
     const taken = [];
     for (const [xx, yy] of cands) {
-      if (placed >= target) break;
+      if (placed >= cap) break;
       if (taken.some(([tx, ty]) => Math.abs(tx - xx) < 92 && Math.abs(ty - yy) < 58)) continue;
       if (tryHouse(xx, yy)) taken.push([xx, yy]);
     }
   }
   if (!riverBlocked(city.x + 90, city.y + 326)) specials.push({ t: 'busstop', x: city.x + 90, y: city.y + 326 });
   specials.push({ t: 'citysign', x: city.x - 70, y: city.y - 80, name: city.name });
-  specials.push({ t: 'label', x: city.x + 40, y: city.y - 30, name: city.name, city: true });
+  const sn = STREET_NAMES[(city.x + city.y) % STREET_NAMES.length];
+  specials.push({ t: 'label', street: true, name: sn, x: city.x - 200, y: city.y - 88 });
+  specials.push({ t: 'label', street: true, name: STREET_NAMES[(city.x + city.y + 3) % STREET_NAMES.length], x: city.x + 150, y: city.y + 22 });
+}
+
+/* villages: main street + spur to the nearest road, 5-15 houses along it,
+   shop, bus stop, entrance name sign */
+function genVillage(v) {
+  let a = v.x - 260, b = v.x + 260;
+  let wet = false;
+  for (let m = a; m <= b && !wet; m += 30) if (inWater(m, v.y)) wet = true;
+  const hasStreet = roads.some(r => r.o === 'h' && Math.abs(r.c - v.y) < 40 && r.a <= v.x && r.b >= v.x);
+  if (!wet && !hasStreet) {
+    const tr = trimRoadFromCities('h', v.y, a, b, null) || [a, b];
+    a = tr[0]; b = tr[1];
+    roads.push({ o: 'h', c: v.y, a, b, cross: [], local: true });
+  }
+  let best = null, bd = 1e9;
+  for (const r of roads) {
+    const d = r.o === 'h' ? (r.c === v.y ? 0 : Math.abs(r.c - v.y)) : Math.abs(r.c - v.x);
+    if (d > 4 && d < bd) { bd = d; best = r; }
+  }
+  if (best && bd <= 420) {
+    if (best.o === 'v') {
+      if (v.y > best.a - 40 && v.y < best.b + 40 && !(best.c > a && best.c < b)) roads.push({ o: 'h', c: v.y, a: Math.min(v.x, best.c), b: Math.max(v.x, best.c), cross: [], local: true });
+    } else if (v.x > best.a - 40 && v.x < best.b + 40) {
+      roads.push({ o: 'v', c: v.x, a: Math.min(v.y, best.c), b: Math.max(v.y, best.c), cross: [], local: true });
+    }
+  }
+  const defs = [
+    { name: 'Veikals', kind: 'shop', col: '#3c6b4f' },
+    { name: 'Kalvis', kind: null, col: '#8a5a44' },
+    { name: 'Fermas nams', kind: null, col: '#96705a' },
+  ];
+  const target = 5 + Math.floor(Math.random() * 11);
+  let placed = 0;
+  const tryHouse = (bx, by) => {
+    const bw = 76, bh = 50;
+    if (rectHitsRoad(bx, by, bw, bh)) return false;
+    if (riverBlocked(bx, by) || riverBlocked(bx + bw, by) || riverBlocked(bx, by + bh) || riverBlocked(bx + bw, by + bh)) return false;
+    for (const ob of buildings) if (ob.x < bx + bw + 6 && ob.x + ob.w > bx - 6 && ob.y < by + bh + 6 && ob.y + ob.h > by - 6) return false;
+    const d = defs[Math.min(placed, defs.length - 1)];
+    addBuilding(bx, by, bw, bh, d.col, { ht: rand(5, 9), name: placed < 3 ? d.name : undefined, kind: d.kind && placed === 0 ? d.kind : undefined });
+    placed++;
+    return true;
+  };
+  for (const row of [v.y - 110, v.y + 110]) {
+    for (let hx = v.x - 220; hx <= v.x + 220 && placed < target; hx += 110) tryHouse(hx + (row === v.y - 110 ? 30 : 0), row);
+  }
+  if (placed < 5) {
+    const cands = [];
+    for (let yy = v.y - 400; yy <= v.y + 400; yy += 20) for (let xx = v.x - 400; xx <= v.x + 400; xx += 20) {
+      if (rectHitsRoad(xx, yy, 76, 50)) continue;
+      if (riverBlocked(xx, yy) || riverBlocked(xx + 76, yy) || riverBlocked(xx, yy + 50) || riverBlocked(xx + 76, yy + 50)) continue;
+      let clash = false;
+      for (const ob of buildings) if (ob.x < xx + 82 && ob.x + ob.w > xx - 6 && ob.y < yy + 56 && ob.y + ob.h > yy - 6) { clash = true; break; }
+      if (!clash) cands.push([xx, yy, (xx - v.x) * (xx - v.x) + (yy - v.y) * (yy - v.y)]);
+    }
+    cands.sort((p, q) => p[2] - q[2]);
+    const taken = [];
+    for (const [xx, yy] of cands) {
+      if (placed >= target) break;
+      if (taken.some(([tx, ty]) => Math.abs(tx - xx) < 84 && Math.abs(ty - yy) < 56)) continue;
+      if (tryHouse(xx, yy)) taken.push([xx, yy]);
+    }
+  }
+  specials.push({ t: 'busstop', x: v.x + 180, y: v.y + 40 });
+  specials.push({ t: 'citysign', x: v.x - 300, y: v.y + 30, name: v.name });
+  specials.push({ t: 'label', street: true, name: STREET_NAMES[(v.x + v.y) % STREET_NAMES.length], x: v.x - 60, y: v.y - 44 });
+}
+
+/* hard rule: NO building may touch/overlap a road — offenders are pushed
+   back from the road (12 m setback) or deleted */
+function sweepBuildingsOffRoads() {
+  for (let i = buildings.length - 1; i >= 0; i--) {
+    const b = buildings[i];
+    if (!rectHitsRoad(b.x, b.y, b.w, b.h)) continue;
+    let fixed = false;
+    for (let d = 8; d <= 96 && !fixed; d += 8) {
+      for (const [dx, dy] of [[0, -d], [0, d], [-d, 0], [d, 0]]) {
+        const nx = b.x + dx, ny = b.y + dy;
+        if (rectHitsRoad(nx, ny, b.w, b.h)) continue;
+        if (inSea(nx, ny) || riverBlocked(nx, ny) || riverBlocked(nx + b.w, ny) || riverBlocked(nx, ny + b.h) || riverBlocked(nx + b.w, ny + b.h)) continue;
+        let clash = false;
+        for (const ob of buildings) if (ob !== b && ob.x < nx + b.w + 4 && ob.x + ob.w > nx - 4 && ob.y < ny + b.h + 4 && ob.y + ob.h > ny - 4) { clash = true; break; }
+        if (clash) continue;
+        b.x = nx; b.y = ny; fixed = true; break;
+      }
+    }
+    if (!fixed) buildings.splice(i, 1);
+  }
+}
+
+/* every building faces the nearest road: door side stored for rendering */
+function assignDoors() {
+  for (const b of buildings) {
+    let best = null, bd = 1e9;
+    for (const r of roads) {
+      if (r.o === 'v') {
+        if (b.y + b.h < r.a - 40 || b.y > r.b + 40) continue;
+        const d = Math.abs(b.x + b.w / 2 - r.c);
+        if (d < bd) { bd = d; best = { side: r.c < b.x + b.w / 2 ? 'w' : 'e' }; }
+      } else {
+        if (b.x + b.w < r.a - 40 || b.x > r.b + 40) continue;
+        const d = Math.abs(b.y + b.h / 2 - r.c);
+        if (d < bd) { bd = d; best = { side: r.c < b.y + b.h / 2 ? 'n' : 's' }; }
+      }
+    }
+    b.door = best ? best.side : 's';
+  }
 }
 
 function genBlockBuildings(blk) {
@@ -764,7 +966,8 @@ const TRANSPORT_CONFIG = {
   jeep:         { width: 32, length: 72,  image: 'assets/transport/jeep.png' },
   truck:        { width: 40, length: 100, image: 'assets/transport/truck.png' },
   bus:          { width: 40, length: 120, image: 'assets/transport/bus.png' },
-  trolleybus:   { width: 40, length: 140, image: 'assets/transport/trolleybus.png' },
+  // TROLLEYBUS DISABLED: broken half-trolley overlapping cars/buildings — re-enable later
+  // trolleybus: { width: 40, length: 140, image: 'assets/transport/trolleybus.png' },
   tram:         { width: 40, length: 70, wagons: 3, image: 'assets/transport/tram.png' },
   train:        { width: 44, wagonLength: 100, wagons: 4, image: 'assets/transport/train_w1.png' },
   taxi:         { width: 32, length: 64,  image: 'assets/transport/taxi.png' },
@@ -795,7 +998,8 @@ const VTYPES = {
   taxi:       { cfg: 'taxi',          ms: 250, acc: 120, color: '#f1c40f', taxi: true },
   moto:       { cfg: 'motorcycle',    ms: 320, acc: 180, color: '#27ae60' },
   bus:        { cfg: 'bus',           ms: 180, acc: 70,  color: '#f4f6f8' },
-  trolleybus: { cfg: 'trolleybus',    ms: 170, acc: 65,  color: '#eef2f7' },
+  // TROLLEYBUS DISABLED
+  // trolleybus: { cfg: 'trolleybus',  ms: 170, acc: 65,  color: '#eef2f7' },
   tram:       { cfg: 'tram',          ms: 170, acc: 65,  color: '#eef2f7' },
   police:     { cfg: 'police',        ms: 300, acc: 150, color: '#22335c', police: true },
   ambulance:  { cfg: 'ambulance',     ms: 240, acc: 110, color: '#e8e8e8', medic: true },
@@ -1041,7 +1245,7 @@ function spawnTraffic() {
   const y = seg.o === 'v' ? m : lane;
   if (riverBlocked(x, y)) return;
   for (const v of vehicles) if (dist(v.x, v.y, x, y) < 90) return;
-  const type = pick(['sedan', 'sedan', 'sedan', 'hatchback', 'taxi', 'cabrio', 'jeep', 'truck', 'moto', 'bus', 'trolleybus']);
+  const type = pick(['sedan', 'sedan', 'sedan', 'hatchback', 'taxi', 'cabrio', 'jeep', 'truck', 'moto', 'bus']); // TROLLEYBUS DISABLED
   const v = makeVehicle(type, x, y, 0, 'ai');
   v.axis = seg.o; v.sign = sign; v.lane = lane; v.seg = seg;
   v.speed = v.cruise;
@@ -1127,12 +1331,62 @@ function nextCrossOn(seg, m, sign) {
   return best;
 }
 
+function roundaboutAt(x, y) {
+  for (const ra of ROUNDABOUTS) if (dist(x, y, ra.x, ra.y) < ra.r + 110) return ra;
+  return null;
+}
+
 function updateTrafficCar(v, dt) {
+  v.orbitCd = (v.orbitCd || 0) - dt;
+
+  /* drive AROUND roundabouts: enter the ring, circulate, exit on a road */
+  if (v.orbit) {
+    const ra = v.orbit;
+    v.orbR = Math.max(ra.r, (v.orbR || ra.r) - 24 * dt);
+    const phi0 = Math.atan2(v.y - ra.y, v.x - ra.x);
+    const dphi = (v.speed / v.orbR) * dt;
+    const phi = phi0 - dphi;                     /* right-hand traffic: screen counter-clockwise */
+    v.x = ra.x + Math.cos(phi) * v.orbR;
+    v.y = ra.y + Math.sin(phi) * v.orbR;
+    v.angle = Math.atan2(-Math.cos(phi), Math.sin(phi));
+    v.orbAng += dphi;
+    const tgt = v.cruise * 0.55;
+    if (v.speed < tgt) v.speed = Math.min(tgt, v.speed + 110 * dt); else v.speed = Math.max(tgt, v.speed - 200 * dt);
+    if (v.orbAng > Math.PI) {
+      let bestR = null, bd = 1e9;
+      for (const r of roads) {
+        if (r.o === 'h') { if (Math.abs(v.y - r.c) < 60 && v.x > r.a - 10 && v.x < r.b + 10) { const d = Math.abs(v.y - r.c); if (d < bd) { bd = d; bestR = r; } } }
+        else { if (Math.abs(v.x - r.c) < 60 && v.y > r.a - 10 && v.y < r.b + 10) { const d = Math.abs(v.x - r.c); if (d < bd) { bd = d; bestR = r; } } }
+      }
+      if (bestR) {
+        v.orbit = null; v.orbitCd = 4; v.turnCd = 1.5;
+        v.axis = bestR.o; v.seg = bestR; v.lane = aiLaneFor(bestR, v.sign);
+        if (bestR.o === 'v') v.x = v.lane; else v.y = v.lane;
+      } else if (v.orbAng > Math.PI * 1.8) { v.orbit = null; respawnTrafficCar(v); }
+    }
+    return;
+  }
+
   const m = v.axis === 'v' ? v.y : v.x;
   const nc = nextCrossOn(v.seg, m, v.sign);
   let target = v.cruise;
 
-  if (nc && nc.d < 130) {
+  /* roundabout ahead: skip traffic lights / turns, merge into the ring */
+  const ra = roundaboutAt(v.x, v.y);
+  if (ra && dist(v.x, v.y, ra.x, ra.y) < ra.r + 60) {
+    if (nc && nc.d < 130) {
+      v.orbit = ra; v.orbAng = 0;
+      v.orbR = clamp(dist(v.x, v.y, ra.x, ra.y), ra.r, ra.r + 34);
+      return;
+    }
+  } else if (ra && (v.orbitCd || 0) <= 0) {
+    const dirX = v.axis === 'v' ? 0 : v.sign, dirY = v.axis === 'v' ? v.sign : 0;
+    const approaching = (ra.x - v.x) * dirX + (ra.y - v.y) * dirY > 0;
+    const perp = Math.abs((ra.y - v.y) * dirX - (ra.x - v.x) * dirY);
+    if (approaching && perp < ra.r * 0.8) { v.orbit = ra; v.orbAng = 0; v.orbR = clamp(dist(v.x, v.y, ra.x, ra.y), ra.r, ra.r + 34); return; }
+  }
+
+  if (nc && nc.d < 130 && !(ra && dist(v.x, v.y, ra.x, ra.y) < ra.r + 60)) {
     const green = v.axis === 'v' ? lightGreenNS(v.seg.c, nc.c) : lightGreenNS(nc.c, v.seg.c);
     const stopPos = nc.c - v.sign * (ROAD_HALF + 14);
     const toStop = (stopPos - m) * v.sign;
@@ -1208,6 +1462,7 @@ function tryTurn(v, crossC) {
 }
 
 function respawnTrafficCar(v) {
+  v.orbit = null; v.orbAng = 0; v.orbitCd = 2;
   for (let i = 0; i < 6; i++) {
     const seg = pick(roads);
     const sign = Math.random() < 0.5 ? 1 : -1;

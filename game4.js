@@ -623,6 +623,8 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 genCity();
 genCarPlaces();
 genEstates();
+sweepBuildingsOffRoads();
+assignDoors();
 genBusinesses();
 spawnParked();
 spawnTrains();
