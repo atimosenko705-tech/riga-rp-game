@@ -127,6 +127,111 @@ function updateBullets(dt) {
   }
 }
 
+/* ================= car shop + tuning (Step 4b) ================= */
+function nearShopSpot() {
+  for (const sp of CAR_SHOPS) {
+    if (sp.zone && dist(player.x, player.y, sp.zone.x, sp.zone.y) < 110) return sp;
+  }
+  return null;
+}
+function inTuningZone(x, y) {
+  for (const sp of TUNING_SPOTS) {
+    if (sp.zone && dist(x, y, sp.zone.x, sp.zone.y) < 110) return sp;
+  }
+  return null;
+}
+function spawnOwnedCar(idx, near) {
+  let base = null, bd = 1e9;
+  for (const sp of CAR_SHOPS) {
+    if (!sp.garage) continue;
+    const d = dist(near.x, near.y, sp.x, sp.y);
+    if (d < bd) { bd = d; base = sp; }
+  }
+  if (!base) return null;
+  const g = base.garage;
+  for (let i = 0; i < g.n; i++) {
+    const x = g.x + i * g.step, y = g.y;
+    if (pointInBuilding(x, y) || riverBlocked(x, y)) continue;
+    let occupied = false;
+    for (const v of vehicles) if (dist(v.x, v.y, x, y) < 70) { occupied = true; break; }
+    if (occupied) continue;
+    const v = makeVehicle(player.garage[idx].type, x, y, 0, 'parked');
+    v.gid = idx; v.tune = player.garage[idx].tune; v.owner = player.nickname;
+    return v;
+  }
+  return null;
+}
+function buyCar(catId) {
+  if (state !== 'play') return null;
+  const c = CAR_CATALOG.find(k => k.id === catId);
+  if (!c) return null;
+  if (player.wallet < c.price) { toast('Not enough money \u2014 need ' + fmt$(c.price)); beep(180, 0.2, 'square', 0.05); return null; }
+  player.wallet -= c.price;
+  player.garage.push({ type: c.type, tune: defaultTune() });
+  const v = spawnOwnedCar(player.garage.length - 1, { x: player.x, y: player.y });
+  addLog('Bought ' + c.name + ' for \u20ac' + c.price + (v ? ' \u2014 delivered to the garage' : ''), '#2ecc71');
+  toast('\ud83d\ude97 ' + c.name + ' is yours!');
+  sfx.cash();
+  saveGame();
+  return v;
+}
+let tuning = null;
+let tuneExitCd = 0;
+function openTuningSession() {
+  const v = player.car;
+  if (!v || v.gid === undefined || !player.garage[v.gid]) return;
+  tuning = { v, orig: JSON.parse(JSON.stringify(v.tune || defaultTune())), cost: 0 };
+  v.tune = JSON.parse(JSON.stringify(tuning.orig));
+  openPanel('tunePanel');
+  if (typeof renderTuning === 'function') renderTuning();
+  addLog('Tuning Salon \u2014 press SAVE TUNING to pay, EXIT to cancel.', '#b967ff');
+}
+function tuneSet(key, val) {
+  if (!tuning) return;
+  tuning.v.tune[key] = val;
+  recomputeTuneCost();
+  if (typeof renderTuning === 'function') renderTuning();
+}
+function recomputeTuneCost() {
+  if (!tuning) return;
+  const t = tuning.v.tune, o = tuning.orig;
+  let c = 0;
+  if (t.paintColor !== o.paintColor || t.paintFinish !== o.paintFinish) c += TUNING.paint.price;
+  if (t.roofColor !== o.roofColor) c += TUNING.roof.price;
+  if (t.wheels !== o.wheels) c += TUNING.wheels[t.wheels] || 0;
+  if (t.spoiler !== o.spoiler) c += TUNING.spoiler[t.spoiler] || 0;
+  if (t.bumper !== o.bumper) c += TUNING.bumper[t.bumper] || 0;
+  if (t.neonColor !== o.neonColor) c += TUNING.neon[t.neonColor ? 'on' : 'off'];
+  if (t.tint !== o.tint) c += TUNING.tint[t.tint] || 0;
+  if (t.exhaust !== o.exhaust) c += TUNING.exhaust[t.exhaust] || 0;
+  if (t.suspension !== o.suspension) c += TUNING.suspension[t.suspension] || 0;
+  if (t.vinyl !== o.vinyl) c += TUNING.vinyl[t.vinyl] || 0;
+  if (t.vinylData !== o.vinylData) c += TUNING.vinylUpload;
+  tuning.cost = c;
+}
+function saveTuning() {
+  if (!tuning) return;
+  recomputeTuneCost();
+  if (tuning.cost > player.wallet) { toast('Not enough money \u2014 need ' + fmt$(tuning.cost)); beep(180, 0.2, 'square', 0.05); return; }
+  player.wallet -= tuning.cost;
+  player.garage[tuning.v.gid] = { type: tuning.v.type, tune: JSON.parse(JSON.stringify(tuning.v.tune)) };
+  addLog('Tuning saved \u2014 paid ' + fmt$(tuning.cost), '#2ecc71');
+  toast('\ud83d\udd27 Tuning saved!');
+  sfx.cash();
+  tuning = null;
+  tuneExitCd = 4;
+  saveGame();
+  closeAllPanels();
+}
+function cancelTuning() {
+  if (!tuning) return;
+  tuning.v.tune = tuning.orig;
+  player.garage[tuning.v.gid] = { type: tuning.v.type, tune: tuning.orig };
+  tuning = null;
+  tuneExitCd = 4;
+  closeAllPanels();
+}
+
 /* ================= enter/exit + driving ================= */
 function tryEnterExit() {
   if (state !== 'play' || player.dead || menuOpen) return;
@@ -144,6 +249,14 @@ function tryEnterExit() {
     return;
   }
   if (player.car) {
+    if (tuneExitCd <= 0 && inTuningZone(player.car.x, player.car.y)) {
+      if (player.car.gid !== undefined && player.garage[player.car.gid]) {
+        openTuningSession();
+      } else {
+        toast('Only YOUR owned car can be tuned here');
+      }
+      return;
+    }
     const v = player.car;
     const ex = v.x - Math.sin(v.angle) * (v.w / 2 + 16), ey = v.y + Math.cos(v.angle) * (v.w / 2 + 16);
     if (!pointInBuilding(ex, ey) && !riverBlocked(ex, ey)) { player.x = ex; player.y = ey; }
@@ -169,6 +282,14 @@ function tryEnterExit() {
     $('btnCar').textContent = '🚪'; $('btnHorn').classList.add('hidden'); $('btnRun').textContent = 'BRK';
     addLog('Entered Tram ' + TRAM_ROUTES[bt.route].num + ' \u2014 W drive, S stop', '#7ef9ff');
     return;
+  }
+  if (!best && !bt) {
+    const shop = nearShopSpot();
+    if (shop) {
+      openPanel('carPanel');
+      if (typeof renderCarShop === 'function') renderCarShop();
+      return;
+    }
   }
   if (best) {
     if (best.driver === 'ai') {
@@ -196,6 +317,7 @@ function updatePlayer(dt) {
   if (player.dead) return;
   player.attackCd = Math.max(0, player.attackCd - dt);
   player.sprayCd = Math.max(0, player.sprayCd - dt);
+  tuneExitCd = Math.max(0, tuneExitCd - dt);
   if (player.tram) {
     player.isMoving = false; player.walkTimer = 0;
     return;

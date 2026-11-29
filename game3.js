@@ -268,6 +268,18 @@ function render() {
   if (!player.car && !player.tram && !player.dead) drawPlayer();
   if (typeof drawRemotePlayers === 'function') drawRemotePlayers();
 
+  for (const sp of CAR_SHOPS.concat(TUNING_SPOTS)) {
+    if (!sp.zone) continue;
+    if (dist(player.x, player.y, sp.zone.x, sp.zone.y) > 130) continue;
+    const txt = sp.kind === 'carshop' ? 'E \u2014 CAR SHOP' : 'E \u2014 TUNING SALON';
+    ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10,12,20,0.75)';
+    const tw2 = ctx.measureText(txt).width;
+    ctx.fillRect(sp.zone.x - tw2 / 2 - 6, sp.zone.y - 34, tw2 + 12, 16);
+    ctx.fillStyle = sp.kind === 'carshop' ? '#7ef9ff' : '#b967ff';
+    ctx.fillText(txt, sp.zone.x, sp.zone.y - 22);
+  }
+
   ctx.fillStyle = '#ffe28a';
   for (const b of bullets) {
     ctx.beginPath(); ctx.arc(b.x, b.y, 2.5, 0, TAU); ctx.fill();
@@ -390,24 +402,168 @@ function drawPlayer() {
   drawCharSprite(player.x, player.y, player.skin, player.clothes, player.faceDir, player.isMoving, player.walkTimer, player.nickname, player.wanted);
 }
 
+const vinylImgCache = {};
+function getVinylImg(dataUrl) {
+  if (!dataUrl) return null;
+  if (!vinylImgCache[dataUrl]) {
+    const im = new Image();
+    im.onload = () => { vinylImgCache[dataUrl].ready = true; };
+    im.onerror = () => {};
+    im.src = dataUrl;
+    vinylImgCache[dataUrl] = { img: im, ready: false };
+  }
+  const o = vinylImgCache[dataUrl];
+  return o.ready ? o.img : null;
+}
+function drawVinylShape(g, l, w, kind) {
+  g.save();
+  if (kind === 'stripes') {
+    g.fillStyle = 'rgba(255,255,255,0.92)';
+    g.fillRect(-l / 2, -w * 0.24, l, w * 0.14);
+    g.fillRect(-l / 2, w * 0.10, l, w * 0.14);
+  } else if (kind === 'flames') {
+    for (let i = 0; i < 3; i++) {
+      const fx = l / 2 - 4 - i * 9;
+      g.fillStyle = i === 1 ? '#ffd23f' : '#ff7a1a';
+      g.beginPath();
+      g.moveTo(fx + 9, -w * 0.3 + i * 3);
+      g.lineTo(fx - 6, -w * 0.1 + i * 2);
+      g.lineTo(fx + 4, w * 0.08 - i * 2);
+      g.closePath(); g.fill();
+    }
+  } else if (kind === 'skull') {
+    g.fillStyle = '#fff';
+    g.font = 'bold ' + Math.round(w * 0.95) + 'px sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('\u2620', 0, 0);
+  } else if (kind === 'flag') {
+    g.fillStyle = '#9e1b2f'; g.fillRect(l * 0.02, -w * 0.36, l * 0.42, w * 0.72);
+    g.fillStyle = '#fff'; g.fillRect(l * 0.02, -w * 0.13, l * 0.42, w * 0.26);
+  } else if (kind === 'number') {
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(-l * 0.05, 0, w * 0.34, 0, TAU); g.fill();
+    g.fillStyle = '#15171c';
+    g.font = 'bold ' + Math.round(w * 0.52) + 'px sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('7', -l * 0.05, 0.5);
+  } else if (kind === 'camo') {
+    const cols = ['#4a5d3a', '#6b7a4e', '#333d2a'];
+    const spots = [[-0.3, -0.2, 0.16, 0.13], [0.05, 0.15, 0.15, 0.11], [0.3, -0.15, 0.13, 0.12], [-0.12, 0.02, 0.18, 0.1], [0.18, 0.24, 0.11, 0.09]];
+    for (let i = 0; i < spots.length; i++) {
+      g.fillStyle = cols[i % 3];
+      g.beginPath();
+      g.ellipse(spots[i][0] * l, spots[i][1] * w, spots[i][2] * l, spots[i][3] * w, 0, 0, TAU);
+      g.fill();
+    }
+  } else if (kind === 'tribal') {
+    g.strokeStyle = 'rgba(10,10,14,0.9)'; g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(-l * 0.4, -w * 0.25);
+    g.quadraticCurveTo(-l * 0.1, -w * 0.45, l * 0.3, -w * 0.15);
+    g.quadraticCurveTo(l * 0.05, -w * 0.1, -l * 0.15, w * 0.2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-l * 0.4, w * 0.25);
+    g.quadraticCurveTo(-l * 0.05, w * 0.4, l * 0.32, w * 0.1);
+    g.stroke();
+  } else if (kind === 'lightning') {
+    g.fillStyle = '#ffd23f';
+    g.beginPath();
+    g.moveTo(-w * 0.05, -w * 0.38); g.lineTo(w * 0.14, -w * 0.08); g.lineTo(w * 0.02, -w * 0.06);
+    g.lineTo(w * 0.18, w * 0.34); g.lineTo(-w * 0.04, w * 0.04); g.lineTo(w * 0.08, w * 0.02);
+    g.lineTo(-w * 0.12, -w * 0.34);
+    g.closePath(); g.fill();
+  }
+  g.restore();
+}
+function drawCarTuned(g, l, w, img, tune, label) {
+  tune = tune || {};
+  const susp = tune.suspension === 'low' ? 0.94 : tune.suspension === 'high' ? 1.08 : 1;
+  if (tune.neonColor) {
+    g.save();
+    g.globalAlpha = 0.45; g.fillStyle = tune.neonColor;
+    g.beginPath(); g.ellipse(0, 0, l * 0.62, w * 0.9, 0, 0, TAU); g.fill();
+    g.globalAlpha = 0.22;
+    g.beginPath(); g.ellipse(0, 0, l * 0.76, w * 1.15, 0, 0, TAU); g.fill();
+    g.restore();
+  }
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  g.fillRect(-l / 2 + 3, -w / 2 + 4, l, w);
+  const wheels = tune.wheels || 'classic';
+  const ww = wheels === 'offroad' ? 9 : 6, wh = wheels === 'offroad' ? 5 : 4;
+  const wy = (w / 2) * susp + (wheels === 'offroad' ? 2 : 0);
+  g.fillStyle = wheels === 'chrome' ? '#cfd8e2' : '#15171c';
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    g.fillRect(sx * l * 0.28 - ww / 2, sy * wy - wh / 2, ww, wh);
+  }
+  if (wheels === 'racing') {
+    g.fillStyle = '#d9b23c';
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) g.fillRect(sx * l * 0.28 - 1, sy * wy - 1, 2, 2);
+  }
+  if (img) {
+    g.drawImage(img, -l / 2, (-w / 2) * susp, l, w * susp);
+  } else {
+    g.fillStyle = '#20242e';
+    g.fillRect(-l / 2, -w / 2, l, w);
+    g.strokeStyle = '#ff4757'; g.lineWidth = 1;
+    g.strokeRect(-l / 2 + 0.5, -w / 2 + 0.5, l - 1, w - 1);
+    g.fillStyle = '#9aa3b2'; g.font = '6px sans-serif'; g.textAlign = 'center';
+    g.fillText(label || 'car', 0, 3);
+  }
+  if (tune.paintColor) {
+    g.save();
+    g.globalCompositeOperation = 'multiply';
+    g.globalAlpha = tune.paintFinish === 'matte' ? 0.85 : 0.55;
+    g.fillStyle = tune.paintColor;
+    g.fillRect(-l / 2, -w / 2, l, w);
+    if (tune.paintFinish !== 'matte') {
+      g.globalCompositeOperation = 'screen';
+      g.globalAlpha = 0.16;
+      g.fillRect(-l / 2, -w / 2, l, w);
+    }
+    g.restore();
+  }
+  if (tune.roofColor) {
+    g.save();
+    g.globalCompositeOperation = 'multiply';
+    g.globalAlpha = 0.7;
+    g.fillStyle = tune.roofColor;
+    g.fillRect(-l * 0.16, -w / 2, l * 0.42, w);
+    g.restore();
+  }
+  if (tune.tint && tune.tint !== 'none') {
+    g.fillStyle = tune.tint === 'dark' ? 'rgba(10,12,18,0.5)' : 'rgba(10,12,18,0.24)';
+    g.fillRect(-l * 0.16, -w / 2, l * 0.42, w);
+  }
+  if (tune.vinylData) {
+    const vi = getVinylImg(tune.vinylData);
+    if (vi) { g.save(); g.globalAlpha = 0.9; g.drawImage(vi, -l / 2, -w / 2, l, w); g.restore(); }
+  }
+  if (tune.vinyl && tune.vinyl !== 'none') drawVinylShape(g, l, w, tune.vinyl);
+  if (tune.spoiler && tune.spoiler !== 'none') {
+    g.fillStyle = tune.paintColor || '#15171c';
+    if (tune.spoiler === 'ducktail') g.fillRect(-l / 2 - 3, -w * 0.32, 6, w * 0.64);
+    else if (tune.spoiler === 'gtwing') { g.fillRect(-l / 2 - 6, -w * 0.42, 8, w * 0.84); g.fillRect(-l / 2, -w * 0.16, 6, w * 0.32); }
+    else { g.fillRect(-l / 2 - 4, -w * 0.38, 7, w * 0.76); }
+  }
+  if (tune.bumper === 'sport') {
+    g.fillStyle = '#15171c';
+    g.fillRect(l / 2 - 3, -w / 2 + 2, 4, w - 4);
+    g.fillRect(-l / 2 - 1, -w / 2 + 2, 4, w - 4);
+  }
+  if (tune.exhaust === 'sport') {
+    g.fillStyle = '#9aa3b2';
+    g.fillRect(-l / 2 - 3, w * 0.24, 4, 3);
+  }
+}
 function drawVehicle(v) {
   const t = VTYPES[v.type];
   const cfg = TRANSPORT_CONFIG[t.cfg];
   const img = TRANS_SPRITES[cfg.image];
   ctx.save();
   ctx.translate(v.x, v.y); ctx.rotate(v.angle);
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fillRect(-v.l / 2 + 3, -v.w / 2 + 4, v.l, v.w);
-  if (img) {
-    ctx.drawImage(img, -v.l / 2, -v.w / 2, v.l, v.w);
-  } else {
-    ctx.fillStyle = '#20242e';
-    ctx.fillRect(-v.l / 2, -v.w / 2, v.l, v.w);
-    ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 1;
-    ctx.strokeRect(-v.l / 2 + 0.5, -v.w / 2 + 0.5, v.l - 1, v.w - 1);
-    ctx.fillStyle = '#9aa3b2'; ctx.font = '6px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(cfg.image, 0, 3);
-  }
+  if (v.tune) drawCarTuned(ctx, v.l, v.w, img, v.tune, cfg.image);
+  else drawCarTuned(ctx, v.l, v.w, img, null, cfg.image);
   if (t.police) {
     const on = player.wanted > 0;
     const tt = Math.floor(elapsed * 6) % 2;
@@ -577,6 +733,10 @@ function renderMinimapStatic() {
   }
   c.fillStyle = '#ffd23f';
   for (const st of TRAM_STOPS) c.fillRect(st.x * s - 1, st.y * s - 1, 2, 2);
+  c.fillStyle = '#4fa3ff';
+  for (const sp of CAR_SHOPS) c.fillRect(sp.x * s - 2, sp.y * s - 2, 4, 4);
+  c.fillStyle = '#b967ff';
+  for (const sp of TUNING_SPOTS) c.fillRect(sp.x * s - 2, sp.y * s - 2, 4, 4);
   c.fillStyle = '#454a54';
   for (const r of roads) {
     if (r.o === 'v') c.fillRect((r.c - ROAD_HALF) * s, r.a * s, Math.max(1, ROAD_HALF * 2 * s), (r.b - r.a) * s);

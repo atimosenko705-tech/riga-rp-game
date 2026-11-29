@@ -47,7 +47,7 @@ function saveUsers(u) { try { localStorage.setItem(LS_USERS, JSON.stringify(u));
 function hashPw(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'h' + h.toString(36); }
 function defaultSave() {
   return { skin: 'A', clothes: 'A', job: 'none', wallet: 500, bank: 0, xp: 0, wanted: 0, hp: 100, ap: 0,
-    x: 2000, y: 1500, biz: {}, playtime: 0, created: Date.now() };
+    x: 2000, y: 1500, biz: {}, garage: [], playtime: 0, created: Date.now() };
 }
 
 /* ================= skins (player-provided PNG sprites) =================
@@ -289,7 +289,7 @@ const ui = {
   authPanel: $('authPanel'), charPanel: $('charPanel'), pausePanel: $('pausePanel'),
   bizPanel: $('bizPanel'), jobPanel: $('jobPanel'),
 };
-const PANELS = ['authPanel', 'charPanel', 'pausePanel', 'bizPanel', 'jobPanel'];
+const PANELS = ['authPanel', 'charPanel', 'pausePanel', 'bizPanel', 'jobPanel', 'carPanel', 'tunePanel'];
 
 /* ================= game state ================= */
 let state = 'auth';           // auth | chars | play
@@ -311,7 +311,7 @@ const player = {
   x: 1800, y: 1300, angle: 0, spd: 5, str: 5, drv: 5,
   hp: 100, maxHp: 100, ap: 0, car: null, tram: null, skin: 'A', clothes: 'A',
   faceDir: 'down', isMoving: false, walkTimer: 0,
-  wallet: 500, bank: 0, xp: 0, wanted: 0, job: 'none', nickname: '', isGuest: false,
+  wallet: 500, bank: 0, xp: 0, wanted: 0, job: 'none', nickname: '', isGuest: false, garage: [],
   attackCd: 0, sprayCd: 0, dead: false, anim: 0, loadApplied: false,
 };
 
@@ -622,6 +622,81 @@ function tramProjectS(rt, x, y) {
     acc += Math.sqrt(L2);
   }
   return best;
+}
+/* ================= car shops + tuning salons (Step 4b) =================
+   Buy cars with game money (prices shown in EUR). Bought cars spawn in the
+   shop garage row. Tuning works ONLY on owned cars (job cars are blocked). */
+const CAR_CATALOG = [
+  { id: 'sedan',     name: 'Rīgas Sedāns',  type: 'sedan',     price: 2500, desc: 'Reliable city car' },
+  { id: 'hatchback', name: 'Kompakts',      type: 'hatchback', price: 2000, desc: 'Cheap and nimble' },
+  { id: 'cabrio',    name: 'Kabriolets',    type: 'cabrio',    price: 4800, desc: 'Open-roof cruiser' },
+  { id: 'taxi',      name: 'Taksi',         type: 'taxi',      price: 3500, desc: 'Yellow city legend' },
+  { id: 'moto',      name: 'Motocikls',     type: 'moto',      price: 1600, desc: 'Fast between lanes' },
+  { id: 'jeep',      name: 'Džips',         type: 'jeep',      price: 5600, desc: 'Closed offroad 4x4' },
+  { id: 'truck',     name: 'Pikaps',        type: 'truck',     price: 6400, desc: 'Workhorse pickup' },
+];
+const TUNING = {
+  paint:      { price: 250 },
+  roof:       { price: 120 },
+  wheels:     { classic: 0, sport: 350, offroad: 300, chrome: 400, racing: 320 },
+  spoiler:    { none: 0, ducktail: 220, gtwing: 380, rally: 300 },
+  bumper:     { standard: 0, sport: 260 },
+  neon:       { off: 0, on: 320 },
+  tint:       { none: 0, light: 140, dark: 240 },
+  exhaust:    { standard: 0, sport: 190 },
+  suspension: { normal: 0, low: 280, high: 280 },
+  vinyl:      { none: 0, stripes: 260, flames: 420, skull: 380, flag: 300, number: 200, camo: 450, tribal: 350, lightning: 320 },
+  vinylUpload: 250,
+};
+const PAINT_COLORS = ['#c0392b', '#e74c3c', '#ff6b3d', '#f39c12', '#f1c40f', '#b8d64a', '#2ecc71', '#1abc9c', '#00e5c0', '#00bcd4', '#00a8ff', '#2f6fd0', '#274472', '#5b3fd4', '#8e44ad', '#b967ff', '#e84393', '#ff5ea8', '#7f8c8d', '#95a5a6', '#2d3436', '#eaeaea', '#6d4c2f', '#d4af37'];
+const NEON_COLORS = ['#00e5ff', '#ff2d55', '#39ff14', '#ffb400', '#b967ff', '#ff5ea8'];
+const WHEEL_KEYS = ['classic', 'sport', 'offroad', 'chrome', 'racing'];
+const SPOILER_KEYS = ['none', 'ducktail', 'gtwing', 'rally'];
+const TINT_KEYS = ['none', 'light', 'dark'];
+const SUSP_KEYS = ['normal', 'low', 'high'];
+const BUMPER_KEYS = ['standard', 'sport'];
+const EXHAUST_KEYS = ['standard', 'sport'];
+const VINYL_KEYS = ['none', 'stripes', 'flames', 'skull', 'flag', 'number', 'camo', 'tribal', 'lightning'];
+function defaultTune() {
+  return { paintColor: null, paintFinish: 'metallic', roofColor: null, wheels: 'classic', spoiler: 'none',
+    bumper: 'standard', neonColor: null, tint: 'none', vinyl: 'none', suspension: 'normal', exhaust: 'standard', vinylData: null };
+}
+const CAR_SHOPS = [], TUNING_SPOTS = [];
+function placeCityBuilding(city, name, kind, col, w, h) {
+  const offs = [[-250, 70], [-250, 170], [150, 70], [150, 170], [-250, -190], [150, -190], [70, 260], [-170, 260], [280, -60], [280, 120], [-150, -260], [70, -260]];
+  for (const o of offs) {
+    const bx = city.x + o[0], by = city.y + o[1];
+    if (bx < 40 || by < 40 || bx + w > W - 40 || by + h > H - 40) continue;
+    if (rectHitsRoad(bx, by, w, h)) continue;
+    if (inRiver(bx, by) || inSea(bx, by)) continue;
+    if (circleHitsBuilding(bx + w / 2, by + h / 2, 46)) continue;
+    clearRectBuildings(bx, by, w, h);
+    addBuilding(bx, by, w, h, col, { ht: 11, name, kind });
+    specials.push({ t: 'label', x: bx + w / 2, y: by - 8, name });
+    const spot = { name, x: bx, y: by, w, h, kind, zone: { x: bx + w / 2, y: by + h + 36 }, garage: { x: bx - 40, y: by + h + 26, step: 76, n: 3 } };
+    return spot;
+  }
+  return null;
+}
+function genCarPlaces() {
+  CAR_SHOPS.length = 0; TUNING_SPOTS.length = 0;
+  /* Riga: existing Autoveikals building next to Central Station (RIGA_SPECIALS) */
+  const riga = { name: 'Rīgas Auto Tirgus', x: 2000, y: 972, w: 140, h: 70, kind: 'carshop',
+    zone: { x: 2070, y: 1060 }, garage: { x: 2008, y: 1056, step: 76, n: 6 } };
+  CAR_SHOPS.push(riga);
+  const tRiga = placeCityBuilding({ x: 2210, y: 1100 }, 'Rīgas Tuning Salonis', 'tuning', '#6e3d78', 120, 60);
+  if (tRiga) TUNING_SPOTS.push(tRiga);
+  for (const c of CITIES) {
+    if (c.big) continue;
+    if (['DAUGAVPILS', 'LIEPĀJA', 'JELGAVA'].includes(c.name)) {
+      const sp = placeCityBuilding(c, c.name + ' Auto Tirgus', 'carshop', '#4a5160', 120, 60);
+      if (sp) CAR_SHOPS.push(sp);
+    }
+    if (['JŪRMALA', 'DAUGAVPILS', 'LIEPĀJA', 'JELGAVA'].includes(c.name)) {
+      const sp = placeCityBuilding(c, c.name + ' Tuning Salonis', 'tuning', '#6e3d78', 110, 56);
+      if (sp) TUNING_SPOTS.push(sp);
+    }
+  }
 }
 function spawnTrams() {
   trams.length = 0; TRAM_STOPS.length = 0;
