@@ -23,9 +23,9 @@ function onKeyPress(code) {
   if (code === 'KeyE') tryEnterExit();
   else if (code === 'KeyH') honk();
   else if (code === 'KeyJ') doAttack();
-  else if (code === 'KeyT') { if (typeof openChat === 'function') openChat(); }
+  else if (code === 'KeyT') { if (typeof toggleChat === 'function') toggleChat(); else if (typeof openChat === 'function') openChat(); }
   else if (code === 'KeyB') { const b = nearbyBiz(95); if (b) openBizMenu(b); else toast('Stand near a shop or bank'); }
-  else if (code === 'Escape') { if (menuOpen) closeAllPanels(); else openPause(); }
+  else if (code === 'Escape') { if (typeof chatIsOpen === 'function' && chatIsOpen()) closeChat(); else if (menuOpen) closeAllPanels(); else openPause(); }
 }
 
 canvas.addEventListener('mousedown', e => {

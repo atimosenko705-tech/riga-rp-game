@@ -23,6 +23,7 @@
     <div class="pill clock" id="hudClock">08:00</div>
     <div class="pill job" id="hudJob">Unemployed</div>
     <div class="pill online" id="hudOnline">👥 1</div>
+    <button id="btnChatTop" class="iconbtn chatbtn" title="Chat (T)">💬 <span id="chatBtnLabel">Чат / Čats</span></button>
     <button id="btnPause" class="iconbtn" title="Pause">❚❚</button>
   </div>
   <div id="bars">
@@ -32,7 +33,27 @@
   <canvas id="minimap" width="200" height="152"></canvas>
 </div>
 
-<input id="chatInput" class="hidden" type="text" maxlength="90" placeholder="Chat... ENTER send · ESC close" autocomplete="off">
+<div id="chatWin" class="hidden">
+  <div id="chatTabs">
+    <button id="tabWorld" class="ctab cur">Мировой / Pasaule</button>
+    <button id="tabPriv" class="ctab">Приватный / Privāts<span id="privDot" class="reddot hidden"></span></button>
+    <button id="chatCloseBtn" class="cx" title="Close">✕</button>
+  </div>
+  <div id="worldPane" class="cpane">
+    <div id="worldMsgs" class="cmsgs"></div>
+    <div class="crow"><input id="chatInput" type="text" maxlength="90" placeholder="Написать всем... / Rakstīt visiem..." autocomplete="off"><button id="chatSend" class="csend">➤</button></div>
+  </div>
+  <div id="privPane" class="cpane hidden">
+    <div id="privMain">
+      <div id="privList" class="cplist"></div>
+      <div id="privConv">
+        <div id="privEmpty">Выбери игрока слева, чтобы написать ему</div>
+        <div id="privMsgs" class="cmsgs hidden"></div>
+        <div class="crow hidden" id="privInputRow"><input id="privInput" type="text" maxlength="90" placeholder="" autocomplete="off"><button id="privBlock" class="cblock" title="Block">🚫</button><button id="privSend" class="csend">➤</button></div>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="log"></div>
 <div id="banner" class="hidden"><span id="bannerText"></span></div>
 <div id="toast" class="hidden"></div>
