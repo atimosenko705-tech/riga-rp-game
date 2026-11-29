@@ -76,6 +76,22 @@
   <div id="edProps"></div>
 </div>
 
+<!-- ===== F1 admin login (in-game) ===== -->
+<div id="adminLoginPanel" class="hidden">
+  <h3>Вход администратора / Admin Login</h3>
+  <label class="edlbl">Имя / Name
+    <input id="alName" type="text" maxlength="16" autocomplete="off" placeholder="admin">
+  </label>
+  <label class="edlbl">Пароль / Password
+    <input id="alPass" type="password" maxlength="32" placeholder="••••">
+  </label>
+  <div id="alError" class="alerror hidden"></div>
+  <div class="albtns">
+    <button id="alOk" class="edbtn ok">OK / Войти</button>
+    <button id="alCancel" class="edbtn">Отмена / Atcelt</button>
+  </div>
+</div>
+
 <div id="log"></div>
 <div id="banner" class="hidden"><span id="bannerText"></span></div>
 <div id="toast" class="hidden"></div>

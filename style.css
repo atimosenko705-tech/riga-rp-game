@@ -194,3 +194,9 @@ h2#bizTitle, h2 { font-size:20px; }
   #edRight { width: 170px; }
   #edLeft.folded, #edRight.folded { display: none; }
 }
+#adminLoginPanel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 70; width: min(340px, 92vw); background: linear-gradient(160deg, #0d1220 0%, #0a0e18 100%); border: 1px solid rgba(0,229,255,.45); border-radius: 14px; padding: 18px; box-shadow: 0 0 40px rgba(0,229,255,.2), 0 20px 60px rgba(0,0,0,.75); }
+#adminLoginPanel h3 { margin: 0 0 12px; text-align: center; color: #00e5ff; letter-spacing: 1px; text-shadow: 0 0 12px rgba(0,229,255,.5); font-size: 16px; }
+.alerror { color: #ff4757; font-size: 12px; margin: 6px 0; }
+.albtns { display: flex; gap: 8px; margin-top: 10px; }
+.albtns .edbtn { flex: 1; padding: 8px; }
+.albtns .edbtn.ok { background: #0f6fd0; border-color: rgba(0,229,255,.5); color: #fff; }

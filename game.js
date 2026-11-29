@@ -336,8 +336,10 @@ function addLog(text, color = '#00e5ff') {
   while (ui.log.children.length > 6) ui.log.firstChild.remove();
 }
 let toastT = 0;
-function toast(text) {
-  ui.toast.textContent = text; ui.toast.classList.remove('hidden'); toastT = 3.4;
+function toast(text, color) {
+  ui.toast.textContent = text;
+  if (color) ui.toast.style.color = color; else ui.toast.style.color = '';
+  ui.toast.classList.remove('hidden'); toastT = 3.4;
 }
 function floater(x, y, text, color = '#2ecc71') {
   floaters.push({ x, y, text, color, life: 2.2, vy: -26 });
