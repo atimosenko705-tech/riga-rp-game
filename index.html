@@ -85,6 +85,8 @@
     </div>
     <div class="row">
       <button class="mid" id="btnJobs">JOBS / RP</button>
+      <button class="mid" id="btnMarket">MARKET</button>
+      <button class="mid" id="btnGroup">GROUP</button>
       <button class="mid" id="btnSkins">SKIN / CLOTHES</button>
       <button class="mid" id="btnGarage">GARAGE</button>
       <button class="mid" id="btnSpawnAt">SPAWN AT: STATION</button>
@@ -143,6 +145,24 @@
     <h2>CHOOSE YOUR JOB</h2>
     <div id="jobList"></div>
     <button id="jobClose" class="ghost">CLOSE</button>
+  </div>
+
+  <div class="panel wide hidden" id="marketPanel">
+    <h2>MARKET / ADS</h2>
+    <div class="estinfo">MONEY TRANSFER</div>
+    <div class="row">
+      <input id="inTransferNick" placeholder="Nickname" style="max-width:180px">
+      <input id="inTransferAmt" type="number" min="1" placeholder="EUR" style="max-width:120px">
+      <button class="mid" id="btnTransfer">SEND</button>
+    </div>
+    <div id="marketList"></div>
+    <button id="marketClose" class="ghost">CLOSE</button>
+  </div>
+
+  <div class="panel wide hidden" id="groupPanel">
+    <h2>GROUP</h2>
+    <div id="groupBody"></div>
+    <button id="groupClose" class="ghost">CLOSE</button>
   </div>
 
 </div>
